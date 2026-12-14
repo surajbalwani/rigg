@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in rigg does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not post security problems here; see SECURITY.md.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows build
+      description: Run `winver`, or `[System.Environment]::OSVersion.Version` in PowerShell.
+      placeholder: Windows 11 24H2, build 26100.xxxx, x64 or arm64
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of `rigg --version`
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `rigg doctor --json`
+      description: Review it first and remove anything private, such as user names in paths.
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: toolchain
+    attributes:
+      label: Affected toolchain
+      options:
+        - Node.js
+        - npm / pnpm / yarn / bun
+        - .NET
+        - Python
+        - Java
+        - Go
+        - Rust
+        - Shims / PATH
+        - Desktop app
+        - Not toolchain-specific
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Logs, screenshots, other version managers installed (nvm-windows, Volta, Scoop, ...).

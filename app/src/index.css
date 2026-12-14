@@ -1,0 +1,62 @@
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #090c0b;
+  --color-chrome: #0b0f0e;
+  --color-surface: #0e1211;
+  --color-raised: #111715;
+  --color-line: #161e1b;
+  --color-line-2: #1a221f;
+  --color-line-3: #222b28;
+  --color-fg: #e6ece9;
+  --color-muted: #8c9a94;
+  --color-accent: #5be38c;
+  --color-on-accent: #06210f;
+  --color-update: #f2b544;
+  --color-info: #7cbcff;
+  --color-outside: #c3a8ff;
+  --color-danger: #e5484d;
+
+  --font-sans: 'Geist Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --radius-control: 10px;
+  --radius-card: 14px;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* Focus rings are for keyboard focus only; a mouse click must never leave an outline. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-3) transparent;
+}

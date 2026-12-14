@@ -1,0 +1,23 @@
+# Rust
+/target
+
+# Node
+node_modules/
+app/dist/
+
+# Tauri generated files
+app/src-tauri/gen/
+
+# Editor / OS
+.vs/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
+
+# Coverage output
+/target/llvm-cov-target/
+lcov.info
+*.profraw

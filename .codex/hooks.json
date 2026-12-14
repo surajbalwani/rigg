@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/tdd-guard.mjs codex-hook",
+            "timeout": 15,
+            "statusMessage": "TDD guard"
+          }
+        ]
+      }
+    ]
+  }
+}

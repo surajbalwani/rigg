@@ -1,0 +1,31 @@
+# Spell check: https://github.com/crate-ci/typos
+# Run `typos` at the repository root (CI runs it too). Add a word below only when it is not a
+# real typo, and say why.
+
+[files]
+extend-exclude = [
+  # Generated, vendored or data files, where a "typo" is not ours to fix.
+  "*.lock",
+  "package-lock.json",
+  "crates/rigg-core/keys/**",
+  "**/fixtures/**",
+  "design/**",
+  "docs/bench/*.json",
+  "proptest-regressions/**",
+]
+
+[default.extend-identifiers]
+# "ANDed" in a doc comment: split by camel case into AN + Ded.
+ANDed = "ANDed"
+
+[default.extend-words]
+# Node.js 22 has the LTS codename "Jod" (the CLI and the tests print it); `jod` is a test variable.
+jod = "jod"
+# The test strings spell "cafe" with an escape (`caf\u{e9}`) to cover non-ASCII paths.
+caf = "caf"
+# `fpr`: the OpenPGP fingerprint, in the signature verification code and its tests.
+fpr = "fpr"
+# `dout`: the direct run's output, next to `sout` (the shim's), in the Ctrl+C benchmark.
+dout = "dout"
+# `udpate`: npm accepts this misspelling as an alias of `update`; rigg lists and forwards it.
+udpate = "udpate"

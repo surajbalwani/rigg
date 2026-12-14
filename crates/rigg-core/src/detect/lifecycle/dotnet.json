@@ -1,0 +1,181 @@
+{
+ "toolchain": "dotnet",
+ "snapshot": "2026-11-21",
+ "note": "Source: .NET support policy / releases-index.json. Maintenance = the final 6 months before end of life. .NET 11 is still treated as preview.",
+ "lines": [
+  {
+   "id": "3.1",
+   "label": ".NET Core 3.1",
+   "codename": "LTS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2019-12-03",
+     "to": "2022-06-13"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2022-06-13",
+     "to": "2022-12-13"
+    },
+    {
+     "phase": "eol",
+     "from": "2022-12-13",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "5.0",
+   "label": ".NET 5",
+   "codename": "STS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2020-11-10",
+     "to": "2021-11-10"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2021-11-10",
+     "to": "2022-05-10"
+    },
+    {
+     "phase": "eol",
+     "from": "2022-05-10",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "6.0",
+   "label": ".NET 6",
+   "codename": "LTS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2021-11-08",
+     "to": "2024-05-12"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2024-05-12",
+     "to": "2024-11-12"
+    },
+    {
+     "phase": "eol",
+     "from": "2024-11-12",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "7.0",
+   "label": ".NET 7",
+   "codename": "STS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2022-11-08",
+     "to": "2023-11-14"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2023-11-14",
+     "to": "2024-05-14"
+    },
+    {
+     "phase": "eol",
+     "from": "2024-05-14",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "8.0",
+   "label": ".NET 8",
+   "codename": "LTS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2023-11-14",
+     "to": "2026-05-10"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2026-05-10",
+     "to": "2026-11-10"
+    },
+    {
+     "phase": "eol",
+     "from": "2026-11-10",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "9.0",
+   "label": ".NET 9",
+   "codename": "STS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2024-11-12",
+     "to": "2026-05-10"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2026-05-10",
+     "to": "2026-11-10"
+    },
+    {
+     "phase": "eol",
+     "from": "2026-11-10",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "10.0",
+   "label": ".NET 10",
+   "codename": "LTS",
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2025-11-11",
+     "to": "2028-05-14"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2028-05-14",
+     "to": "2028-11-14"
+    },
+    {
+     "phase": "eol",
+     "from": "2028-11-14",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "11.0",
+   "label": ".NET 11",
+   "codename": "STS",
+   "phases": [
+    {
+     "phase": "preview",
+     "from": "2026-02-10",
+     "to": null
+    }
+   ],
+   "latest": null
+  }
+ ]
+}

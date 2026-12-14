@@ -1,0 +1,20 @@
+[package]
+name = "rigg-shim"
+description = "Tiny launcher copied as node.exe/npm.exe/npx.exe into the rigg shims dir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rigg-shim"
+path = "src/main.rs"
+
+[dependencies]
+rigg-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

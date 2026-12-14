@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ico binary
+*.icns binary
+*.png binary
+*.zip binary
+# Captured real-machine output: keep the exact bytes (CRLF, BOMs)
+crates/rigg-core/src/detect/fixtures/** -text

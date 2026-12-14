@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/rigg-core",
+    "crates/rigg-cli",
+    "crates/rigg-shim",
+    "crates/rigg-bench",
+    "app/src-tauri",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "GPL-3.0-only"
+# Oldest Rust that builds every crate: the Tauri 2 crates need 1.90 (edition 2024 and the
+# `if let` chains used here need 1.88).
+rust-version = "1.90"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+# Every `unsafe` block says why it is sound.
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+[workspace.dependencies]
+rigg-core = { path = "crates/rigg-core" }
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+clap = { version = "4", features = ["derive"] }
+toml = "0.8"
+dirs = "6"
+tempfile = "3"
+proptest = "1"
+ureq = { version = "3", default-features = false, features = ["rustls", "win-system-proxy"] }
+pgp = { version = "0.21", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+sha2 = "0.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
+# NOTE: `panic = "abort"` cannot be scoped to a single package in a workspace
+# profile, so it is intentionally left at the default (unwind).

@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an improvement or a new toolchain
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: toolchain
+    attributes:
+      label: Which toolchain is involved?
+      options:
+        - Node.js
+        - npm / pnpm / yarn / bun
+        - .NET
+        - Python
+        - Java
+        - Go
+        - Rust
+        - A new toolchain (name it below)
+        - Desktop app
+        - Not toolchain-specific
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe what you are trying to do and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like rigg to do?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds you tried
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be willing to work on this

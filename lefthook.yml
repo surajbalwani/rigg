@@ -1,0 +1,22 @@
+# Optional pre-commit hook (https://lefthook.dev). Not installed by `npm install`: see
+# "Optional git hook" in CONTRIBUTING.md. Fast checks on staged files only; no network, no tests
+# and no clippy (CI runs those, and CI is the real gate).
+pre-commit:
+  parallel: true
+  jobs:
+    - name: prettier
+      root: app/
+      glob: "*.{ts,tsx,js,css,json}"
+      run: npx --no-install prettier --check {staged_files}
+
+    - name: eslint
+      root: app/
+      glob: "*.{ts,tsx,js}"
+      run: npx --no-install eslint --max-warnings 0 --no-warn-ignored {staged_files}
+
+    - name: cargo fmt
+      glob: "*.rs"
+      run: cargo fmt --all -- --check
+
+    - name: typos
+      run: typos {staged_files}

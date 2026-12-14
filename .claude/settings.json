@@ -1,0 +1,1 @@
+{"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit","hooks":[{"type":"command","command":"node \"$CLAUDE_PROJECT_DIR/scripts/tdd-guard.mjs\" claude-hook","timeout":15,"onFailure":"block","statusMessage":"TDD guard"}]}]}}

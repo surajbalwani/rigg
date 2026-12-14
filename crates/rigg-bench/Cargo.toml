@@ -1,0 +1,28 @@
+[package]
+name = "rigg-bench"
+description = "M0 benchmarks and behavior checks for the rigg shim and junction mode (dev only)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rigg-bench"
+path = "src/main.rs"
+
+# Tiny target for measuring the shim's own overhead: exits with the code given
+# as its first argument (decimal or 0x-hex), default 0.
+[[bin]]
+name = "rigg-bench-noop"
+path = "src/noop.rs"
+
+[dependencies]
+rigg-core.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

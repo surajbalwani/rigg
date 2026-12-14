@@ -1,0 +1,237 @@
+{
+ "toolchain": "python",
+ "snapshot": "2026-11-21",
+ "note": "Source: python.org PEP release schedules. active = bugfix releases, maintenance = security fixes only. 3.15 dates are the planned schedule.",
+ "lines": [
+  {
+   "id": "3.6",
+   "label": "Python 3.6",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2016-12-23",
+     "to": "2018-12-24"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2018-12-24",
+     "to": "2021-12-23"
+    },
+    {
+     "phase": "eol",
+     "from": "2021-12-23",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.7",
+   "label": "Python 3.7",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2018-06-27",
+     "to": "2020-06-27"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2020-06-27",
+     "to": "2023-06-27"
+    },
+    {
+     "phase": "eol",
+     "from": "2023-06-27",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.8",
+   "label": "Python 3.8",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2019-10-14",
+     "to": "2021-05-03"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2021-05-03",
+     "to": "2024-10-07"
+    },
+    {
+     "phase": "eol",
+     "from": "2024-10-07",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.9",
+   "label": "Python 3.9",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2020-10-05",
+     "to": "2022-05-17"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2022-05-17",
+     "to": "2025-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2025-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.10",
+   "label": "Python 3.10",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2021-10-04",
+     "to": "2023-04-05"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2023-04-05",
+     "to": "2026-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2026-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.11",
+   "label": "Python 3.11",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2022-10-24",
+     "to": "2024-04-01"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2024-04-01",
+     "to": "2027-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2027-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.12",
+   "label": "Python 3.12",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2023-10-02",
+     "to": "2025-04-08"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2025-04-08",
+     "to": "2028-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2028-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.13",
+   "label": "Python 3.13",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2024-10-07",
+     "to": "2026-10-07"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2026-10-07",
+     "to": "2029-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2029-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.14",
+   "label": "Python 3.14",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2025-10-07",
+     "to": "2027-10-07"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2027-10-07",
+     "to": "2030-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2030-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  },
+  {
+   "id": "3.15",
+   "label": "Python 3.15",
+   "codename": null,
+   "phases": [
+    {
+     "phase": "active",
+     "from": "2026-10-01",
+     "to": "2028-10-01"
+    },
+    {
+     "phase": "maintenance",
+     "from": "2028-10-01",
+     "to": "2031-10-31"
+    },
+    {
+     "phase": "eol",
+     "from": "2031-10-31",
+     "to": null
+    }
+   ],
+   "latest": null
+  }
+ ]
+}

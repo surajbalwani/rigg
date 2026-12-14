@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "edit|create|apply_patch|str_replace_editor",
+        "bash": "node scripts/tdd-guard.mjs copilot-hook",
+        "powershell": "node scripts/tdd-guard.mjs copilot-hook",
+        "timeoutSec": 15
+      }
+    ]
+  }
+}

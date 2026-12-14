@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toolchains</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#090C0B}
+a{color:#8FEAB0}a:hover{color:#C2F5D3}
+.hov{transition:background .15s ease}
+.hov:hover{background:#121816}
+.btn{transition:filter .15s ease;cursor:pointer}
+.btn:hover{filter:brightness(1.18)}
+.nav{cursor:pointer;transition:background .15s ease}
+.nav:hover{background:#131A17}
+.rail{cursor:pointer;transition:background .15s ease, border-color .15s ease}
+.rail:hover{background:#111715}
+button:focus-visible{outline:2px solid #5BE38C;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; background: #090C0B; color: #E6ECE9; font-family: 'Geist', 'Segoe UI Variable', system-ui, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased">
+
+  <header style="height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding-left: 16px; border-bottom: 1px solid #161E1B; background: #0B0F0E">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5Z" fill="none" stroke="{{accent}}" stroke-width="1.8" stroke-linejoin="round"></path><path d="M9.5 16V8h3a2.25 2.25 0 0 1 0 4.5h-3m3 0L15 16" fill="none" stroke="{{accent}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span style="font-weight: 600; letter-spacing: -0.01em">rigg</span>
+    </div>
+    <div style="display: flex; align-items: stretch; height: 40px">
+      <button class="btn" aria-label="Minimize" style="width: 46px; background: transparent; border: 0; color: #B9C4C0; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"></path></svg></button>
+      <button class="btn" aria-label="Maximize" style="width: 46px; background: transparent; border: 0; color: #B9C4C0; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1"></rect></svg></button>
+      <button class="btn" aria-label="Close" style="width: 46px; background: transparent; border: 0; color: #B9C4C0; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"></path></svg></button>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+    <nav aria-label="Main" style="flex: 1 1 220px; max-width: 100%; box-sizing: border-box; padding: 16px 12px; border-right: 1px solid #161E1B; background: #0B0F0E; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-direction: column; gap: 2px">
+        <sc-for list="{{nav}}" as="n" hint-placeholder-count="6">
+          <button class="nav" aria-current="{{n.current}}" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 10px; border: 0; font-family: inherit; font-size: 14px; text-align: left; {{n.style}}">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{n.d}}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            <span style="flex: 1">{{n.label}}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="margin-top: auto; border: 1px solid #1A221F; border-radius: 12px; padding: 14px; background: #0E1312">
+        <div style="font-size: 12px; color: #8C9A94">Active here</div>
+        <div style="font-family: 'Geist Mono', monospace; font-size: 11px; color: #8C9A94; margin-top: 2px">~\code\api</div>
+        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px">
+          <sc-for list="{{activeHere}}" as="a" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 10px">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="{{a.logo}}" fill="{{a.fill}}"></path></svg>
+              <span style="font-size: 12px; color: #A9B5B0; flex: 1">{{a.name}}</span>
+              <span style="font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500">{{a.version}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </nav>
+
+    <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 36px 48px">
+      <div style="max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+        <aside aria-label="Your toolchains" style="flex: 1 1 220px; max-width: 100%; display: flex; flex-direction: column; gap: 6px">
+          <div style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #8C9A94; letter-spacing: 0.08em; text-transform: uppercase; padding: 0 4px 8px">Toolchains</div>
+          <sc-for list="{{rail}}" as="r" hint-placeholder-count="4">
+            <button class="rail" onClick="{{r.pick}}" aria-pressed="{{r.selected}}" style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; font-family: inherit; color: inherit; text-align: left; {{r.style}}">
+              <div style="width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; {{r.tile}}">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{r.logo}}" fill="{{r.fill}}"></path></svg>
+              </div>
+              <div style="min-width: 0; flex: 1">
+                <div style="font-weight: 600">{{r.name}}</div>
+                <div style="font-size: 12px; margin-top: 2px; {{r.stateStyle}}">{{r.state}}</div>
+              </div>
+              <span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: #A9B5B0">{{r.version}}</span>
+            </button>
+          </sc-for>
+          <button class="btn" style="margin-top: 6px; height: 40px; border-radius: 10px; border: 1px dashed #2A3430; background: transparent; color: #A9B5B0; font-family: inherit; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>
+            Add toolchain
+          </button>
+        </aside>
+
+        <section aria-label="{{sel.name}}" style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+            <div style="display: flex; align-items: center; gap: 16px; min-width: 0">
+              <div style="width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; {{sel.tile}}">
+                <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="{{sel.logo}}" fill="{{sel.fill}}"></path></svg>
+              </div>
+              <div style="min-width: 0">
+                <h1 style="margin: 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em">{{sel.name}}</h1>
+                <div style="font-size: 13px; color: #94A29C; margin-top: 4px">Active: <span style="font-family: 'Geist Mono', monospace; color: #E6ECE9">{{sel.activeVersion}}</span> · {{sel.activeSource}}</div>
+              </div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{sel.headerActions}}" as="h" hint-placeholder-count="1">
+                <button class="btn" style="height: 40px; padding: 0 16px; border-radius: 10px; font-family: inherit; font-size: 14px; font-weight: 600; {{h.style}}">{{h.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+
+          <sc-if value="{{sel.banner}}" hint-placeholder-val="{{false}}">
+            <div style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 12px; {{sel.bannerStyle}}">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; margin-top: 1px"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"></circle><path d="M12 11v5M12 8v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+              <div style="font-size: 13px; line-height: 1.55">{{sel.banner}}</div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{sel.hasLines}}" hint-placeholder-val="{{true}}">
+            <div style="border: 1px solid #1A221F; border-radius: 14px; background: #0D1110; overflow-x: auto">
+              <div style="min-width: 720px; padding: 18px 20px 14px">
+                <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 30px">
+                  <div style="font-size: 15px; font-weight: 600">Lifecycle</div>
+                  <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #9EABA6">
+                    <sc-for list="{{sel.legend}}" as="g" hint-placeholder-count="3">
+                      <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 8px; border-radius: 4px; {{g.swatch}}"></span>{{g.label}}</span>
+                    </sc-for>
+                    <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 5px; background: #090C0B; border: 2px solid #E6ECE9"></span>Installed</span>
+                  </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 170px minmax(0, 1fr); column-gap: 16px">
+                  <div></div>
+                  <div style="position: relative; height: 20px; border-bottom: 1px solid #1A221F">
+                    <sc-for list="{{sel.years}}" as="y" hint-placeholder-count="6">
+                      <span style="position: absolute; top: 0; transform: translateX(-50%); font-family: 'Geist Mono', monospace; font-size: 11px; color: #8C9A94; left: {{y.left}}">{{y.label}}</span>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="position: relative">
+                  <sc-for list="{{sel.lines}}" as="l" hint-placeholder-count="5">
+                    <div style="display: grid; grid-template-columns: 170px minmax(0, 1fr); column-gap: 16px; align-items: center; height: 48px">
+                      <div style="padding-left: 4px">
+                        <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-weight: 600">{{l.label}}</span><span style="font-size: 12px; color: #9EABA6">{{l.codename}}</span></div>
+                        <div style="font-size: 12px; font-weight: 500; margin-top: 2px; {{l.statusStyle}}">{{l.status}}</div>
+                      </div>
+                      <div style="position: relative; height: 48px">
+                        <sc-for list="{{l.segs}}" as="s" hint-placeholder-count="3">
+                          <span title="{{s.title}}" style="position: absolute; top: 17px; height: 14px; border-radius: 7px; {{s.style}}"></span>
+                        </sc-for>
+                        <sc-for list="{{l.pins}}" as="p" hint-placeholder-count="1">
+                          <span title="{{p.title}}" style="position: absolute; top: 14px; width: 16px; height: 16px; margin-left: -8px; border-radius: 8px; background: #090C0B; box-sizing: border-box; {{p.style}}"></span>
+                        </sc-for>
+                      </div>
+                    </div>
+                  </sc-for>
+                  <div style="position: absolute; top: -22px; bottom: 0; width: 0; border-left: 1px dashed #E6ECE9; opacity: .55; pointer-events: none; left: calc(186px + (100% - 186px) * {{sel.todayFrac}})"></div>
+                  <span style="position: absolute; top: -40px; transform: translateX(-50%); font-family: 'Geist Mono', monospace; font-size: 11px; color: #E6ECE9; background: #0D1110; padding: 0 6px; pointer-events: none; left: calc(186px + (100% - 186px) * {{sel.todayFrac}})">Today</span>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+            <div style="flex: 1 1 400px; min-width: 0; border: 1px solid #1A221F; border-radius: 14px; background: #0D1110">
+              <div style="padding: 14px 20px; border-bottom: 1px solid #1A221F; font-size: 15px; font-weight: 600">Installed</div>
+              <sc-for list="{{sel.installed}}" as="i" hint-placeholder-count="3">
+                <div class="hov" style="display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #121816">
+                  <div style="flex: 1; min-width: 0">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+                      <span style="font-family: 'Geist Mono', monospace; font-size: 14px; font-weight: 500">{{i.version}}</span>
+                      <sc-if value="{{i.kind}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; color: #A9B5B0; border: 1px solid #262F2C; border-radius: 6px; padding: 1px 6px">{{i.kind}}</span></sc-if>
+                      <span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; {{i.phaseStyle}}">{{i.phase}}</span>
+                      <sc-if value="{{i.isDefault}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 600; color: {{accent}}">default</span></sc-if>
+                    </div>
+                    <div style="font-size: 12px; color: #8C9A94; margin-top: 4px">{{i.source}}</div>
+                  </div>
+                  <sc-if value="{{i.action}}" hint-placeholder-val="{{false}}">
+                    <button class="btn" style="height: 34px; padding: 0 12px; border-radius: 9px; font-family: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; {{i.actionStyle}}">{{i.action}}</button>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+            <div style="flex: 1 1 320px; min-width: 0; border: 1px solid #1A221F; border-radius: 14px; background: #0D1110">
+              <div style="padding: 14px 20px; border-bottom: 1px solid #1A221F; font-size: 15px; font-weight: 600">Used by projects</div>
+              <sc-for list="{{sel.pins}}" as="q" hint-placeholder-count="2">
+                <div class="hov" style="padding: 12px 20px; border-bottom: 1px solid #121816">
+                  <div style="font-family: 'Geist Mono', monospace; font-size: 13px; font-weight: 500">{{q.project}}</div>
+                  <div style="font-size: 12px; margin-top: 4px; {{q.style}}">{{q.detail}}</div>
+                </div>
+              </sc-for>
+              <sc-if value="{{sel.noPins}}" hint-placeholder-val="{{false}}">
+                <div style="padding: 16px 20px; font-size: 13px; color: #8C9A94">{{sel.noPinsText}}</div>
+              </sc-if>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#5BE38C","options":["#5BE38C","#7CBCFF","#F2B544","#C3A8FF"]},"$preview":{"width":1280,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(...args) {
+    super(...args);
+    this.state = { sel: 'dotnet' };
+  }
+
+  renderVals() {
+    const accent = this.props.accent ?? '#5BE38C';
+    const L = {'nodedotjs':{'name':'Node.js','d':'M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z','color':'#5FA04E','neutral':false,'rgb':'95,160,78'},'dotnet':{'name':'.NET','d':'M24 8.77h-2.468v7.565h-1.425V8.77h-2.462V7.53H24zm-6.852 7.565h-4.821V7.53h4.63v1.24h-3.205v2.494h2.953v1.234h-2.953v2.604h3.396zm-6.708 0H8.882L4.78 9.863a2.896 2.896 0 0 1-.258-.51h-.036c.032.189.048.592.048 1.21v5.772H3.157V7.53h1.659l3.965 6.32c.167.261.275.442.323.54h.024c-.04-.233-.06-.629-.06-1.185V7.529h1.372zm-8.703-.693a.868.829 0 0 1-.869.829.868.829 0 0 1-.868-.83.868.829 0 0 1 .868-.828.868.829 0 0 1 .869.829Z','color':'#8B6CF0','neutral':false,'rgb':'139,108,240'},'python':{'name':'Python','d':'M11.858 0c-.978.005-1.913.088-2.736.234C6.7.662 6.26 1.558 6.26 3.21v2.182h5.725v.727H4.111c-1.664 0-3.121 1-3.577 2.903-.526 2.181-.549 3.542 0 5.82.407 1.694 1.379 2.902 3.043 2.902h1.969v-2.616c0-1.89 1.635-3.557 3.576-3.557h5.72c1.591 0 2.862-1.31 2.862-2.91v-5.45c0-1.553-1.309-2.718-2.863-2.977A18 18 0 0 0 11.858 0M8.762 1.755c.591 0 1.074.491 1.074 1.095 0 .601-.483 1.087-1.074 1.087A1.08 1.08 0 0 1 7.688 2.85c0-.604.48-1.095 1.074-1.095m9.656 4.364v2.543c0 1.971-1.671 3.63-3.577 3.63H9.122c-1.566 0-2.862 1.34-2.862 2.91v5.452c0 1.551 1.349 2.464 2.862 2.91 1.813.532 3.55.628 5.72 0 1.44-.418 2.862-1.258 2.862-2.91V18.47h-5.719v-.727h8.582c1.664 0 2.284-1.16 2.862-2.903.598-1.793.573-3.518 0-5.819-.41-1.656-1.196-2.903-2.862-2.903zm-3.216 13.807a1.08 1.08 0 0 1 1.074 1.088c0 .604-.48 1.094-1.074 1.094-.592 0-1.075-.49-1.075-1.094 0-.601.483-1.088 1.075-1.088','color':'#5A9BD8','neutral':false,'rgb':'90,155,216'},'rust':{'name':'Rust','d':'M23.8346 11.7033l-1.0073-.6236a13.7268 13.7268 0 00-.0283-.2936l.8656-.8069a.3483.3483 0 00-.1154-.578l-1.1066-.414a8.4958 8.4958 0 00-.087-.2856l.6904-.9587a.3462.3462 0 00-.2257-.5446l-1.1663-.1894a9.3574 9.3574 0 00-.1407-.2622l.49-1.0761a.3437.3437 0 00-.0274-.3361.3486.3486 0 00-.3006-.154l-1.1845.0416a6.7444 6.7444 0 00-.1873-.2268l.2723-1.153a.3472.3472 0 00-.417-.4172l-1.1532.2724a14.0183 14.0183 0 00-.2278-.1873l.0415-1.1845a.3442.3442 0 00-.49-.328l-1.076.491c-.0872-.0476-.1742-.0952-.2623-.1407l-.1903-1.1673A.3483.3483 0 0016.256.955l-.9597.6905a8.4867 8.4867 0 00-.2855-.086l-.414-1.1066a.3483.3483 0 00-.5781-.1154l-.8069.8666a9.2936 9.2936 0 00-.2936-.0284L12.2946.1683a.3462.3462 0 00-.5892 0l-.6236 1.0073a13.7383 13.7383 0 00-.2936.0284L9.9803.3374a.3462.3462 0 00-.578.1154l-.4141 1.1065c-.0962.0274-.1903.0567-.2855.086L7.744.955a.3483.3483 0 00-.5447.2258L7.009 2.348a9.3574 9.3574 0 00-.2622.1407l-1.0762-.491a.3462.3462 0 00-.49.328l.0416 1.1845a7.9826 7.9826 0 00-.2278.1873L3.8413 3.425a.3472.3472 0 00-.4171.4171l.2713 1.1531c-.0628.075-.1255.1509-.1863.2268l-1.1845-.0415a.3462.3462 0 00-.328.49l.491 1.0761a9.167 9.167 0 00-.1407.2622l-1.1662.1894a.3483.3483 0 00-.2258.5446l.6904.9587a13.303 13.303 0 00-.087.2855l-1.1065.414a.3483.3483 0 00-.1155.5781l.8656.807a9.2936 9.2936 0 00-.0283.2935l-1.0073.6236a.3442.3442 0 000 .5892l1.0073.6236c.008.0982.0182.1964.0283.2936l-.8656.8079a.3462.3462 0 00.1155.578l1.1065.4141c.0273.0962.0567.1914.087.2855l-.6904.9587a.3452.3452 0 00.2268.5447l1.1662.1893c.0456.088.0922.1751.1408.2622l-.491 1.0762a.3462.3462 0 00.328.49l1.1834-.0415c.0618.0769.1235.1528.1873.2277l-.2713 1.1541a.3462.3462 0 00.4171.4161l1.153-.2713c.075.0638.151.1255.2279.1863l-.0415 1.1845a.3442.3442 0 00.49.327l1.0761-.49c.087.0486.1741.0951.2622.1407l.1903 1.1662a.3483.3483 0 00.5447.2268l.9587-.6904a9.299 9.299 0 00.2855.087l.414 1.1066a.3452.3452 0 00.5781.1154l.8079-.8656c.0972.0111.1954.0203.2936.0294l.6236 1.0073a.3472.3472 0 00.5892 0l.6236-1.0073c.0982-.0091.1964-.0183.2936-.0294l.8069.8656a.3483.3483 0 00.578-.1154l.4141-1.1066a8.4626 8.4626 0 00.2855-.087l.9587.6904a.3452.3452 0 00.5447-.2268l.1903-1.1662c.088-.0456.1751-.0931.2622-.1407l1.0762.49a.3472.3472 0 00.49-.327l-.0415-1.1845a6.7267 6.7267 0 00.2267-.1863l1.1531.2713a.3472.3472 0 00.4171-.416l-.2713-1.1542c.0628-.0749.1255-.1508.1863-.2278l1.1845.0415a.3442.3442 0 00.328-.49l-.49-1.076c.0475-.0872.0951-.1742.1407-.2623l1.1662-.1893a.3483.3483 0 00.2258-.5447l-.6904-.9587.087-.2855 1.1066-.414a.3462.3462 0 00.1154-.5781l-.8656-.8079c.0101-.0972.0202-.1954.0283-.2936l1.0073-.6236a.3442.3442 0 000-.5892zm-6.7413 8.3551a.7138.7138 0 01.2986-1.396.714.714 0 11-.2997 1.396zm-.3422-2.3142a.649.649 0 00-.7715.5l-.3573 1.6685c-1.1035.501-2.3285.7795-3.6193.7795a8.7368 8.7368 0 01-3.6951-.814l-.3574-1.6684a.648.648 0 00-.7714-.499l-1.473.3158a8.7216 8.7216 0 01-.7613-.898h7.1676c.081 0 .1356-.0141.1356-.088v-2.536c0-.074-.0536-.0881-.1356-.0881h-2.0966v-1.6077h2.2677c.2065 0 1.1065.0587 1.394 1.2088.0901.3533.2875 1.5044.4232 1.8729.1346.413.6833 1.2381 1.2685 1.2381h3.5716a.7492.7492 0 00.1296-.0131 8.7874 8.7874 0 01-.8119.9526zM6.8369 20.024a.714.714 0 11-.2997-1.396.714.714 0 01.2997 1.396zM4.1177 8.9972a.7137.7137 0 11-1.304.5791.7137.7137 0 011.304-.579zm-.8352 1.9813l1.5347-.6824a.65.65 0 00.33-.8585l-.3158-.7147h1.2432v5.6025H3.5669a8.7753 8.7753 0 01-.2834-3.348zm6.7343-.5437V8.7836h2.9601c.153 0 1.0792.1772 1.0792.8697 0 .575-.7107.7815-1.2948.7815zm10.7574 1.4862c0 .2187-.008.4363-.0243.651h-.9c-.09 0-.1265.0586-.1265.1477v.413c0 .973-.5487 1.1846-1.0296 1.2382-.4576.0517-.9648-.1913-1.0275-.4717-.2704-1.5186-.7198-1.8436-1.4305-2.4034.8817-.5599 1.799-1.386 1.799-2.4915 0-1.1936-.819-1.9458-1.3769-2.3153-.7825-.5163-1.6491-.6195-1.883-.6195H5.4682a8.7651 8.7651 0 014.907-2.7699l1.0974 1.151a.648.648 0 00.9182.0213l1.227-1.1743a8.7753 8.7753 0 016.0044 4.2762l-.8403 1.8982a.652.652 0 00.33.8585l1.6178.7188c.0283.2875.0425.577.0425.8717zm-9.3006-9.5993a.7128.7128 0 11.984 1.0316.7137.7137 0 01-.984-1.0316zm8.3389 6.71a.7107.7107 0 01.9395-.3625.7137.7137 0 11-.9405.3635z','color':'#E6ECE9','neutral':true,'rgb':'230,236,233'},'openjdk':{'name':'Java','d':'M11.915 0 11.7.215C9.515 2.4 7.47 6.39 6.046 10.483c-1.064 1.024-3.633 2.81-3.711 3.551-.093.87 1.746 2.611 1.55 3.235-.198.625-1.304 1.408-1.014 1.939.1.188.823.011 1.277-.491a13.389 13.389 0 0 0-.017 2.14c.076.906.27 1.668.643 2.232.372.563.956.911 1.667.911.397 0 .727-.114 1.024-.264.298-.149.571-.33.91-.5.68-.34 1.634-.666 3.53-.604 1.903.062 2.872.39 3.559.704.687.314 1.15.664 1.925.664.767 0 1.395-.336 1.807-.9.412-.563.631-1.33.72-2.24.06-.623.055-1.32 0-2.066.454.45 1.117.604 1.213.424.29-.53-.816-1.314-1.013-1.937-.198-.624 1.642-2.366 1.549-3.236-.08-.748-2.707-2.568-3.748-3.586C16.428 6.374 14.308 2.394 12.13.215zm.175 6.038a2.95 2.95 0 0 1 2.943 2.942 2.95 2.95 0 0 1-2.943 2.943A2.95 2.95 0 0 1 9.148 8.98a2.95 2.95 0 0 1 2.942-2.942zM8.685 7.983a3.515 3.515 0 0 0-.145.997c0 1.951 1.6 3.55 3.55 3.55 1.95 0 3.55-1.598 3.55-3.55 0-.329-.046-.648-.132-.951.334.095.64.208.915.336a42.699 42.699 0 0 1 2.042 5.829c.678 2.545 1.01 4.92.846 6.607-.082.844-.29 1.51-.606 1.94-.315.431-.713.651-1.315.651-.593 0-.932-.27-1.673-.61-.741-.338-1.825-.694-3.792-.758-1.974-.064-3.073.293-3.821.669-.375.188-.659.373-.911.5s-.466.2-.752.2c-.53 0-.876-.209-1.16-.64-.285-.43-.474-1.101-.545-1.948-.141-1.693.176-4.069.823-6.614a43.155 43.155 0 0 1 1.934-5.783c.348-.167.749-.31 1.192-.425zm-3.382 4.362a.216.216 0 0 1 .13.031c-.166.56-.323 1.116-.463 1.665a33.849 33.849 0 0 0-.547 2.555 3.9 3.9 0 0 0-.2-.39c-.58-1.012-.914-1.642-1.16-2.08.315-.24 1.679-1.755 2.24-1.781zm13.394.01c.562.027 1.926 1.543 2.24 1.783-.246.438-.58 1.068-1.16 2.08a4.428 4.428 0 0 0-.163.309 32.354 32.354 0 0 0-.562-2.49 40.579 40.579 0 0 0-.482-1.652.216.216 0 0 1 .127-.03z','color':'#E6ECE9','neutral':true,'rgb':'230,236,233'},'go':{'name':'Go','d':'M1.811 10.231c-.047 0-.058-.023-.035-.059l.246-.315c.023-.035.081-.058.128-.058h4.172c.046 0 .058.035.035.07l-.199.303c-.023.036-.082.07-.117.07zM.047 11.306c-.047 0-.059-.023-.035-.058l.245-.316c.023-.035.082-.058.129-.058h5.328c.047 0 .07.035.058.07l-.093.28c-.012.047-.058.07-.105.07zm2.828 1.075c-.047 0-.059-.035-.035-.07l.163-.292c.023-.035.07-.07.117-.07h2.337c.047 0 .07.035.07.082l-.023.28c0 .047-.047.082-.082.082zm12.129-2.36c-.736.187-1.239.327-1.963.514-.176.046-.187.058-.34-.117-.174-.199-.303-.327-.548-.444-.737-.362-1.45-.257-2.115.175-.795.514-1.204 1.274-1.192 2.22.011.935.654 1.706 1.577 1.835.795.105 1.46-.175 1.987-.77.105-.13.198-.27.315-.434H10.47c-.245 0-.304-.152-.222-.35.152-.362.432-.97.596-1.274a.315.315 0 01.292-.187h4.253c-.023.316-.023.631-.07.947a4.983 4.983 0 01-.958 2.29c-.841 1.11-1.94 1.8-3.33 1.986-1.145.152-2.209-.07-3.143-.77-.865-.655-1.356-1.52-1.484-2.595-.152-1.274.222-2.419.993-3.424.83-1.086 1.928-1.776 3.272-2.02 1.098-.2 2.15-.07 3.096.571.62.41 1.063.97 1.356 1.648.07.105.023.164-.117.2m3.868 6.461c-1.064-.024-2.034-.328-2.852-1.029a3.665 3.665 0 01-1.262-2.255c-.21-1.32.152-2.489.947-3.529.853-1.122 1.881-1.706 3.272-1.95 1.192-.21 2.314-.095 3.33.595.923.63 1.496 1.484 1.648 2.605.198 1.578-.257 2.863-1.344 3.962-.771.783-1.718 1.273-2.805 1.495-.315.06-.63.07-.934.106zm2.78-4.72c-.011-.153-.011-.27-.034-.387-.21-1.157-1.274-1.81-2.384-1.554-1.087.245-1.788.935-2.045 2.033-.21.912.234 1.835 1.075 2.21.643.28 1.285.244 1.905-.07.923-.48 1.425-1.228 1.484-2.233z','color':'#00ADD8','neutral':false,'rgb':'0,173,216'},'bun':{'name':'Bun','d':'M12 22.596c6.628 0 12-4.338 12-9.688 0-3.318-2.057-6.248-5.219-7.986-1.286-.715-2.297-1.357-3.139-1.89C14.058 2.025 13.08 1.404 12 1.404c-1.097 0-2.334.785-3.966 1.821a49.92 49.92 0 0 1-2.816 1.697C2.057 6.66 0 9.59 0 12.908c0 5.35 5.372 9.687 12 9.687v.001ZM10.599 4.715c.334-.759.503-1.58.498-2.409 0-.145.202-.187.23-.029.658 2.783-.902 4.162-2.057 4.624-.124.048-.199-.121-.103-.209a5.763 5.763 0 0 0 1.432-1.977Zm2.058-.102a5.82 5.82 0 0 0-.782-2.306v-.016c-.069-.123.086-.263.185-.172 1.962 2.111 1.307 4.067.556 5.051-.082.103-.23-.003-.189-.126a5.85 5.85 0 0 0 .23-2.431Zm1.776-.561a5.727 5.727 0 0 0-1.612-1.806v-.014c-.112-.085-.024-.274.114-.218 2.595 1.087 2.774 3.18 2.459 4.407a.116.116 0 0 1-.049.071.11.11 0 0 1-.153-.026.122.122 0 0 1-.022-.083 5.891 5.891 0 0 0-.737-2.331Zm-5.087.561c-.617.546-1.282.76-2.063 1-.117 0-.195-.078-.156-.181 1.752-.909 2.376-1.649 2.999-2.778 0 0 .155-.118.188.085 0 .304-.349 1.329-.968 1.874Zm4.945 11.237a2.957 2.957 0 0 1-.937 1.553c-.346.346-.8.565-1.286.62a2.178 2.178 0 0 1-1.327-.62 2.955 2.955 0 0 1-.925-1.553.244.244 0 0 1 .064-.198.234.234 0 0 1 .193-.069h3.965a.226.226 0 0 1 .19.07c.05.053.073.125.063.197Zm-5.458-2.176a1.862 1.862 0 0 1-2.384-.245 1.98 1.98 0 0 1-.233-2.447c.207-.319.503-.566.848-.713a1.84 1.84 0 0 1 1.092-.11c.366.075.703.261.967.531a1.98 1.98 0 0 1 .408 2.114 1.931 1.931 0 0 1-.698.869v.001Zm8.495.005a1.86 1.86 0 0 1-2.381-.253 1.964 1.964 0 0 1-.547-1.366c0-.384.11-.76.32-1.079.207-.319.503-.567.849-.713a1.844 1.844 0 0 1 1.093-.108c.367.076.704.262.968.534a1.98 1.98 0 0 1 .4 2.117 1.932 1.932 0 0 1-.702.868Z','color':'#FBF0DF','neutral':true,'rgb':'251,240,223'},'deno':{'name':'Deno','d':'M1.105 18.02A11.9 11.9 0 0 1 0 12.985q0-.698.078-1.376a12 12 0 0 1 .231-1.34A12 12 0 0 1 4.025 4.02a12 12 0 0 1 5.46-2.771 12 12 0 0 1 3.428-.23c1.452.112 2.825.477 4.077 1.05a12 12 0 0 1 2.78 1.774 12.02 12.02 0 0 1 4.053 7.078A12 12 0 0 1 24 12.985q0 .454-.036.914a12 12 0 0 1-.728 3.305 12 12 0 0 1-2.38 3.875c-1.33 1.357-3.02 1.962-4.43 1.936a4.4 4.4 0 0 1-2.724-1.024c-.99-.853-1.391-1.83-1.53-2.919a5 5 0 0 1 .128-1.518c.105-.38.37-1.116.76-1.437-.455-.197-1.04-.624-1.226-.829-.045-.05-.04-.13 0-.183a.155.155 0 0 1 .177-.053c.392.134.869.267 1.372.35.66.111 1.484.25 2.317.292 2.03.1 4.153-.813 4.812-2.627s.403-3.609-1.96-4.685-3.454-2.356-5.363-3.128c-1.247-.505-2.636-.205-4.06.582-3.838 2.121-7.277 8.822-5.69 15.032a.191.191 0 0 1-.315.19 12 12 0 0 1-1.25-1.634 12 12 0 0 1-.769-1.404M11.57 6.087c.649-.051 1.214.501 1.31 1.236.13.979-.228 1.99-1.41 2.013-1.01.02-1.315-.997-1.248-1.614.066-.616.574-1.575 1.35-1.635','color':'#E6ECE9','neutral':true,'rgb':'230,236,233'}};
+    const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255); };
+    const aRgb = rgbOf(accent);
+    const tile = (k) => L[k].neutral ? 'background:#161C1A;border:1px solid #262F2C' : 'background:radial-gradient(120% 120% at 30% 20%, rgba(' + L[k].rgb + ',.22), rgba(' + L[k].rgb + ',.06));border:1px solid rgba(' + L[k].rgb + ',.3)';
+    const TODAY = Date.UTC(2026, 10, 21);
+    const COLORS = { current: ['#7CBCFF', '124,188,255'], active: [accent, aRgb], maint: ['#F2B544', '242,181,68'], eol: ['#9AA6A1', '154,166,161'] };
+    const BAR = { current: 'background:#7CBCFF', active: 'background:' + accent, maint: 'background:#B98A2E' };
+    const pill = (p) => 'color:' + COLORS[p][0] + ';background:rgba(' + COLORS[p][1] + ',.10);border:1px solid rgba(' + COLORS[p][1] + ',.28)';
+    const MGMT = {
+      managed: { label: 'Managed by rigg', style: 'color:' + accent },
+      detected: { label: 'Detected · read-only', style: 'color:#C3A8FF' },
+      delegated: { label: 'Managed by rustup', style: 'color:#7CBCFF' }
+    };
+    const ghost = 'background:transparent;color:#C9D3CF;border:1px solid #2A3430';
+    const outline = 'background:#141A18;color:#E6ECE9;border:1px solid #3A4642';
+    const primary = 'background:' + accent + ';color:#06210F;border:1px solid ' + accent;
+    const adopt = 'background:rgba(195,168,255,.08);color:#C3A8FF;border:1px solid rgba(195,168,255,.35)';
+
+    const DATA = {
+      node: {
+        k: 'nodedotjs', name: 'Node.js', mgmt: 'managed', activeVersion: '24.22.3', activeSource: 'from .nvmrc in ~\\code\\api',
+        labels: { current: 'Current', active: 'Active LTS', maint: 'Maintenance' }, range: [2023, 2030],
+        headerActions: [{ label: 'Install version', style: outline }, { label: 'Install latest LTS', style: primary }],
+        lines: [
+          ['Node 26', 'Lithium', [['current', '2026-04-22', '2026-10-28'], ['active', '2026-10-28', '2027-10-20'], ['maint', '2027-10-20', '2029-04-30']], []],
+          ['Node 24', 'Krypton', [['current', '2025-05-06', '2025-10-28'], ['active', '2025-10-28', '2026-10-20'], ['maint', '2026-10-20', '2028-04-30']], ['2026-11-04']],
+          ['Node 22', 'Jod', [['current', '2024-04-24', '2024-10-29'], ['active', '2024-10-29', '2025-10-21'], ['maint', '2025-10-21', '2027-04-30']], ['2026-10-14']],
+          ['Node 20', 'Iron', [['current', '2023-04-18', '2023-10-24'], ['active', '2023-10-24', '2024-10-22'], ['maint', '2024-10-22', '2026-04-30']], ['2026-04-14']]
+        ],
+        installed: [
+          ['24.22.3', '', 'maint', true, 'rigg', '', ''],
+          ['22.23.5', '', 'maint', false, 'rigg', 'Uninstall', ghost],
+          ['26.13.1', '', 'active', false, 'Node.js installer · C:\\Program Files\\nodejs · outside rigg', 'Adopt', adopt],
+          ['20.19.5', '', 'eol', false, 'rigg · no more security fixes', 'Move to 24', outline]
+        ],
+        pins: [['~\\code\\api', '.nvmrc → 24 · uses 24.22.3', false], ['~\\code\\web', '.node-version → lts/* · uses 24.22.3', false], ['~\\legacy\\shop', '.nvmrc → 20.19.5 · end of life', true]]
+      },
+      dotnet: {
+        k: 'dotnet', name: '.NET', mgmt: 'detected', activeVersion: 'SDK 10.0.401', activeSource: 'newest SDK, no global.json here',
+        banner: 'rigg found these .NET installs but doesn\u2019t manage .NET yet (coming in M3). For now it shows what\u2019s installed and flags versions that no longer get security fixes.',
+        labels: { active: 'Active support', maint: 'Maintenance' }, range: [2023, 2029],
+        headerActions: [],
+        lines: [
+          ['.NET 10', 'LTS', [['active', '2025-11-11', '2028-05-10'], ['maint', '2028-05-10', '2028-11-14']], ['2026-11-11']],
+          ['.NET 9', 'STS', [['active', '2024-11-12', '2026-05-12'], ['maint', '2026-05-12', '2026-11-10']], []],
+          ['.NET 8', 'LTS', [['active', '2023-11-14', '2026-05-12'], ['maint', '2026-05-12', '2026-11-10']], ['2026-10-14']]
+        ],
+        installed: [
+          ['10.0.401', 'SDK', 'active', true, '.NET installer · C:\\Program Files\\dotnet', '', ''],
+          ['10.0.12', 'Runtime', 'active', false, 'Microsoft.NETCore.App + AspNetCore.App', '', ''],
+          ['8.0.21', 'Runtime', 'eol', false, 'Microsoft.NETCore.App · end of life since 10 Nov 2026', 'How to remove', outline]
+        ],
+        pins: [['~\\code\\api', 'global.json → 10.0.100, rollForward latestFeature · uses 10.0.401', false]]
+      },
+      python: {
+        k: 'python', name: 'Python', mgmt: 'detected', activeVersion: '3.12.10', activeSource: 'py launcher default',
+        banner: 'Python is installed from two sources: python.org and uv. rigg will manage Python in M3; until then it shows both and which one each project gets.',
+        labels: { active: 'Bugfix', maint: 'Security fixes only' }, range: [2022, 2032],
+        headerActions: [],
+        lines: [
+          ['Python 3.15', '', [['active', '2026-10-01', '2028-10-01'], ['maint', '2028-10-01', '2031-10-31']], []],
+          ['Python 3.14', '', [['active', '2025-10-07', '2027-10-01'], ['maint', '2027-10-01', '2030-10-31']], ['2026-10-14']],
+          ['Python 3.13', '', [['active', '2024-10-07', '2026-10-01'], ['maint', '2026-10-01', '2029-10-31']], []],
+          ['Python 3.12', '', [['active', '2023-10-02', '2025-04-08'], ['maint', '2025-04-08', '2028-10-31']], ['2025-04-08']]
+        ],
+        installed: [
+          ['3.12.10', '', 'maint', true, 'python.org · ~\\AppData\\Local\\Programs\\Python\\Python312', '', ''],
+          ['3.14.7', '', 'active', false, 'uv · ~\\AppData\\Roaming\\uv\\python', '', '']
+        ],
+        pins: [['~\\code\\ml', '.python-version → 3.14 · py launcher picks 3.12 unless uv runs it', true]]
+      },
+      rust: {
+        k: 'rust', name: 'Rust', mgmt: 'delegated', activeVersion: '1.100.0', activeSource: 'stable-x86_64-pc-windows-msvc',
+        banner: 'rustup manages Rust, and rigg keeps it that way. rigg shows your toolchains and the projects that pin one; updates still go through rustup.',
+        bannerTone: 'info', labels: {}, range: [2026, 2027],
+        headerActions: [{ label: 'Run rustup update', style: outline }],
+        lines: [],
+        installed: [['stable 1.100.0', 'Toolchain', 'active', true, 'rustup · ~\\.rustup\\toolchains', '', '']],
+        pins: []
+      }
+    };
+    const ORDER = ['node', 'dotnet', 'python', 'rust'];
+    const id = DATA[this.state.sel] ? this.state.sel : 'node';
+    const d = DATA[id];
+    const START = Date.UTC(d.range[0], 0, 1), END = Date.UTC(d.range[1], 6, 1);
+    const frac = (s) => Math.max(0, Math.min(1, (Date.parse(s) - START) / (END - START)));
+    const pct = (f) => (f * 100).toFixed(3) + '%';
+    const phaseAt = (segs) => {
+      for (const [p, a, b] of segs) if (TODAY >= Date.parse(a) && TODAY < Date.parse(b)) return p;
+      return TODAY >= Date.parse(segs[segs.length - 1][2]) ? 'eol' : 'current';
+    };
+    const label = (p) => p === 'eol' ? 'End of life' : (d.labels[p] || p);
+    const years = [];
+    for (let y = d.range[0]; y <= d.range[1]; y++) years.push({ label: String(y), left: pct(frac(y + '-01-01')) });
+    const lines = d.lines.map(([lab, code, segs, pins]) => {
+      const ph = phaseAt(segs);
+      return {
+        label: lab, codename: code, status: label(ph), statusStyle: 'color:' + COLORS[ph][0],
+        segs: segs.map(([p, a, b]) => ({ title: label(p) + ': ' + a + ' to ' + b, style: 'left:' + pct(frac(a)) + ';width:' + pct(frac(b) - frac(a)) + ';' + BAR[p] + (ph === 'eol' ? ';opacity:.4' : '') })),
+        pins: pins.map((p) => ({ title: 'installed', style: 'left:' + pct(Math.min(frac(p), (TODAY - START) / (END - START))) + ';border:2px solid #E6ECE9' }))
+      };
+    });
+    const legendKeys = Object.keys(d.labels);
+    const sel = {
+      name: d.name, logo: L[d.k].d, fill: L[d.k].color, tile: tile(d.k),
+      activeVersion: d.activeVersion, activeSource: d.activeSource,
+      headerActions: d.headerActions,
+      banner: d.banner || false,
+      bannerStyle: d.bannerTone === 'info' ? 'color:#CFE3FF;background:rgba(124,188,255,.06);border:1px solid rgba(124,188,255,.25)' : 'color:#E2D8FF;background:rgba(195,168,255,.06);border:1px solid rgba(195,168,255,.25)',
+      hasLines: lines.length > 0,
+      legend: legendKeys.map((k) => ({ label: d.labels[k], swatch: BAR[k] })),
+      years: years, lines: lines,
+      todayFrac: ((TODAY - START) / (END - START)).toFixed(4),
+      installed: d.installed.map(([v, kind, ph, isDef, src, act, actStyle]) => ({ version: v, kind: kind || false, phase: label(ph), phaseStyle: pill(ph), isDefault: isDef, source: src, action: act || false, actionStyle: actStyle })),
+      pins: d.pins.map(([p, det, warn]) => ({ project: p, detail: det, style: warn ? 'color:#F2B544' : 'color:#9EABA6' })),
+      noPins: d.pins.length === 0,
+      noPinsText: 'No scanned project pins a ' + d.name + ' version.'
+    };
+    const rail = ORDER.map((k) => {
+      const x = DATA[k];
+      const selected = k === id;
+      return {
+        name: x.name, version: x.activeVersion.replace('SDK ', ''), logo: L[x.k].d, fill: L[x.k].color, tile: tile(x.k),
+        state: MGMT[x.mgmt].label, stateStyle: MGMT[x.mgmt].style, selected: selected,
+        style: selected ? 'background:#121816;border:1px solid rgba(' + aRgb + ',.4)' : 'background:transparent;border:1px solid #1A221F',
+        pick: () => this.setState({ sel: k })
+      };
+    });
+    const activeHere = [['nodedotjs', 'Node.js', '24.22.3'], ['dotnet', '.NET', '10.0.401'], ['python', 'Python', '3.12.10'], ['rust', 'Rust', '1.100.0']].map(([k, n, v]) => ({ name: n, version: v, logo: L[k].d, fill: L[k].color }));
+    const navIcons = {
+      home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z',
+      chains: 'M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+      tools: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm3 5 3 2-3 2m5 0h5',
+      projects: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+      doctor: 'M3 12h4l3-7 4 14 3-7h4',
+      settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4'
+    };
+    const nav = [['home', 'Home'], ['chains', 'Toolchains'], ['tools', 'Global tools'], ['projects', 'Projects'], ['doctor', 'Doctor'], ['settings', 'Settings']].map(([k, lab]) => {
+      const active = k === 'chains';
+      return { label: lab, d: navIcons[k], current: active ? 'page' : 'false', style: active ? 'background:#151C19;color:#F1F5F3;box-shadow:inset 2px 0 0 ' + accent : 'background:transparent;color:#A9B5B0' };
+    });
+    return { accent: accent, nav: nav, rail: rail, sel: sel, activeHere: activeHere };
+  }
+}
+</script>
+</body>
+</html>

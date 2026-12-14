@@ -1,0 +1,1 @@
+stable-x86_64-pc-windows-msvc (active, default) C:\Users\dev\.rustup\toolchains\stable-x86_64-pc-windows-msvc

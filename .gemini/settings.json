@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "replace|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "tdd-guard",
+            "command": "node scripts/tdd-guard.mjs gemini-hook",
+            "timeout": 15000
+          }
+        ]
+      }
+    ]
+  }
+}
