@@ -38,3 +38,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # typescript-eslint does not support TypeScript 7 yet, so the app stays on TypeScript 6.
+    # Remove this once it does.
+    ignore:
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
