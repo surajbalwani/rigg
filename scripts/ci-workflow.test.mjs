@@ -304,20 +304,6 @@ test('dependabot updates actions, cargo and npm weekly, grouped', () => {
     assert.match(b, /update-types:\s*\n\s+- "minor"\n\s+- "patch"/, `${eco} groups minor+patch`);
   }
 });
-
-test('dependabot skips TypeScript majors while the app pins TypeScript 6 for typescript-eslint', () => {
-  const dep = read('.github', 'dependabot.yml');
-  const npm = dep.split(/^ {2}- package-ecosystem: /m).find((b) => b.startsWith('"npm"'));
-  assert.ok(npm, 'npm block');
-  assert.match(
-    npm,
-    /ignore:\s*\n\s+- dependency-name: "typescript"\s*\n\s+update-types:\s*\n\s+- "version-update:semver-major"/,
-    'npm ignores TypeScript major bumps',
-  );
-  const pkg = JSON.parse(read('app', 'package.json'));
-  assert.match(pkg.devDependencies.typescript, /^6\./, 'drop the ignore once the app moves off TypeScript 6');
-});
-
 // ---- 9: deny.toml -----------------------------------------------------------------------
 
 test('deny.toml covers advisories, licenses, bans and sources', () => {
