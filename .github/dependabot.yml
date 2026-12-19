@@ -44,3 +44,14 @@ updates:
       - dependency-name: "typescript"
         update-types:
           - "version-update:semver-major"
+      # The Rust tauri crate stays on 2.12 (tauri 2.13 needs a newer Rust than rust-version), and
+      # the Tauri CLI refuses mismatched versions, so the npm side stays on 2.12 too.
+      # scripts/dependabot-tauri.test.mjs fails once this is no longer needed.
+      - dependency-name: "@tauri-apps/api"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      - dependency-name: "@tauri-apps/cli"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
