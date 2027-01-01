@@ -111,8 +111,8 @@ const usesLine = (text, action) => text.split('\n').find((l) => l.includes(`uses
 
 // ---- 1-5: hardening (every file in .github/workflows/) -----------------------------------
 
-test('the workflow files are ci.yml and audit.yml', () => {
-  assert.deepEqual(WORKFLOW_FILES, ['audit.yml', 'ci.yml']);
+test('the workflow files are ci.yml, audit.yml and clean-windows.yml', () => {
+  assert.deepEqual(WORKFLOW_FILES, ['audit.yml', 'ci.yml', 'clean-windows.yml']);
 });
 
 test('workflow permissions are read-only at the top and no job widens them', () => {
@@ -442,6 +442,27 @@ test('audit.yml has the cargo-deny advisories job and the npm audit job', () => 
     ['npm ci', 'npm audit --audit-level=high'],
   );
   for (const s of npm.steps.filter((s) => s.run.length)) assert.equal(s.workingDirectory, 'app');
+});
+
+// ---- 12b: real installs on a throwaway machine (.github/workflows/clean-windows.yml) --------
+
+test('clean-windows.yml runs every case of the script on its own GitHub machine', () => {
+  const text = WORKFLOWS['clean-windows.yml'];
+  const cw = parseJobs(text, 'clean-windows.yml');
+  assert.deepEqual(Object.keys(cw).sort(), ['installer', 'move']);
+  for (const j of Object.values(cw)) assert.equal(j.runsOn, 'windows-latest');
+  const script = read('scripts', 'clean-windows.ps1');
+  const cases = script.match(/ValidateSet\(([^)]+)\)/)[1].match(/[\w-]+/g).sort();
+  const matrix = text.match(/case: \[(.+)\]/)[1].split(',').map((c) => c.trim());
+  assert.deepEqual(['installer', ...matrix].sort(), cases);
+  assert.match(text, /fail-fast: false/);
+});
+
+test('the scripts that change the machine refuse to run anywhere but on a GitHub machine', () => {
+  const script = read('scripts', 'clean-windows.ps1');
+  const guard = script.indexOf("$env:RUNNER_ENVIRONMENT -ne 'github-hosted'");
+  assert.ok(guard > 0 && guard < script.indexOf('function '), 'the check comes before everything else');
+  assert.match(read('crates', 'rigg-core', 'tests', 'clean_windows.rs'), /RUNNER_ENVIRONMENT/);
 });
 
 // ---- 13: optional git hook (lefthook) -----------------------------------------------------
