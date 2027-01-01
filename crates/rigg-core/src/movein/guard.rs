@@ -13,6 +13,25 @@ pub enum Expected {
     SharedNpm,
 }
 
+/// What only nvm-windows 2 puts in its folder, lower case.
+const NVM_2: [&str; 15] = [
+    ".cache",
+    ".icons",
+    ".link",
+    ".nodejs",
+    ".shim",
+    ".sync",
+    ".verify",
+    "installs",
+    "utils",
+    "head.cose",
+    "malware.db",
+    "malware.lock",
+    "nvmwindows.events.dll",
+    "nvmwindows.events.man",
+    "proxy.exe",
+];
+
 /// What was found at the path.
 #[derive(Debug, Clone, Default)]
 pub struct Facts {
@@ -98,7 +117,15 @@ pub fn check_folder(
                 && only(&|e| {
                     let version = e.strip_prefix('v').unwrap_or(e);
                     version.starts_with(|c: char| c.is_ascii_digit())
-                        || ["settings.txt", "temp"].contains(&e)
+                        || [
+                            "settings.txt",
+                            "temp",
+                            "run.cmd",
+                            "setuserenv.vbs",
+                            "unsetuserenv.vbs",
+                        ]
+                        .contains(&e)
+                        || (has("proxy.exe") && NVM_2.contains(&e))
                         || e.ends_with(".ico")
                         || starts(
                             e,
@@ -302,6 +329,30 @@ mod tests {
                 home(),
             );
             assert!(got.is_err(), "{extra}");
+        }
+    }
+
+    /// What the real installers put there, as listed on a clean Windows machine.
+    #[test]
+    fn the_folders_of_the_real_nvm_installers_may_go() {
+        let v1 = "v20.20.2 v22.24.0 alert.ico author-nvm.exe author.ico download.ico elevate.cmd \
+                  elevate.vbs install.cmd LICENSE nodejs.ico nvm.exe nvm.ico run.cmd settings.txt \
+                  setuserenv.vbs success.ico unins000.dat unins000.exe unsetuserenv.vbs";
+        let v2 = ".cache .icons .link .nodejs .shim .sync .verify installs utils head.cose \
+                  malware.db malware.lock nvm.exe NVMWindows.Events.dll NVMWindows.Events.man \
+                  proxy.exe unins000.dat unins000.exe";
+        for list in [v1, v2] {
+            let entries: Vec<&str> = list.split_whitespace().collect();
+            let path = r"C:\Users\me\AppData\Local\x\nvm";
+            let go = |entries: &[&str]| {
+                let facts = facts(path, entries);
+                check_folder(Path::new(path), Expected::Nvm, &facts, &protected(), home())
+            };
+            assert_eq!(go(&entries), Ok(()), "{list}");
+            for own in ["projects", ".git", "run.sh", "installs.txt"] {
+                let with_own = [&entries[..], &[own]].concat();
+                assert!(go(&with_own).is_err(), "{own}");
+            }
         }
     }
 

@@ -170,23 +170,10 @@ fn gone(f: &Found) -> &str {
 
 const SHARED_NAME: &str = "npm's shared folder";
 
-/// Removing it makes Windows ask.
-fn asks(found: &Found) -> bool {
-    matches!(
-        found.route,
-        Route::Msi { .. }
-            | Route::Nvm {
-                uninstaller: Some(_),
-                ..
-            }
-            | Route::Volta { code: Some(_) }
-    )
-}
-
 /// Permission late, so a "no" never leaves the rest half done. The shared folder after all of
 /// them: it only goes when every Node.js that uses it did.
 fn removal_order<'a>(groups: Vec<&'a Found>, shared: Option<&'a Path>) -> Vec<Target<'a>> {
-    let (last, first): (Vec<_>, Vec<_>) = groups.into_iter().partition(|f| asks(f));
+    let (last, first): (Vec<_>, Vec<_>) = groups.into_iter().partition(|f| f.route.asks());
     first
         .into_iter()
         .chain(last)
@@ -931,7 +918,9 @@ impl Job<'_> {
         match &f.route {
             Route::Manual => {}
             Route::Msi { code } => exit(self.machine.run_msi(code), name)?,
-            Route::Nvm { uninstaller, link } => {
+            Route::Nvm {
+                uninstaller, link, ..
+            } => {
                 if let Some(exe) = uninstaller {
                     let args = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
                     exit(self.machine.run_uninstaller(exe, &args), name)?;
@@ -1554,6 +1543,7 @@ mod tests {
             name: "NVM for Windows".into(),
             version: "1".into(),
             uninstall: format!("\"{}\"", exe.display()),
+            per_user: false,
         });
         let moved = r.go(MoveMode::Everything);
         assert_eq!(moved.left, []);
@@ -1566,6 +1556,25 @@ mod tests {
             )
         );
         assert_eq!(calls[1], format!("recycle {}", root.display()));
+    }
+
+    #[test]
+    fn nvm_2_moves_with_its_versions_and_tools_and_leaves_nothing() {
+        let r = Rig::new();
+        let root = r.f.nvm2(&["20.1.0", "22.2.0"], "20.1.0");
+        let v20 = root.join(r"installs\v20.1.0");
+        package(&v20.join("node_modules"), "typescript", "5.0.0");
+        write(&v20.join("typescript.cmd"), "@launcher");
+        let moved = r.go(MoveMode::Everything);
+        assert_eq!(moved.left, []);
+        assert_eq!(moved.versions, ["20.1.0", "22.2.0"]);
+        assert_eq!(moved.tools, ["typescript"]);
+        assert!(!root.exists());
+        let default = config::get_default(&r.f.home().join("config.toml"), Tool::Node).unwrap();
+        assert_eq!(default.as_deref(), Some("20.1.0"), "the active one");
+        let calls = r.f.calls();
+        assert!(calls[0].starts_with("uninstaller "), "{calls:?}");
+        assert!(calls.contains(&"unset NVM_HOME".to_string()));
     }
 
     #[test]

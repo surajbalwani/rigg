@@ -29,6 +29,8 @@ pub struct Product {
     pub version: String,
     /// The command Windows itself would run.
     pub uninstall: String,
+    /// Installed for this user only: removing it needs no permission.
+    pub per_user: bool,
 }
 
 /// Where the Node.js installer says it put its files.
@@ -56,6 +58,10 @@ pub trait Machine: Send + Sync {
     fn products(&self) -> crate::Result<Vec<Product>>;
     /// What the Node.js installer recorded.
     fn records(&self) -> crate::Result<Vec<InstallRecord>>;
+    /// What nvm-windows 2 recorded.
+    fn nvm_settings(&self) -> roots::NvmSettings {
+        roots::NvmSettings::default()
+    }
     fn run_msi(&self, product_code: &str) -> crate::Result<Option<i32>>;
     fn run_uninstaller(&self, exe: &Path, args: &[&str]) -> crate::Result<Option<i32>>;
     /// Run a package manager command (`scoop uninstall nodejs`).

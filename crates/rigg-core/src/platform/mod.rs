@@ -59,6 +59,10 @@ mod unsupported {
         Ok(Vec::new())
     }
 
+    pub fn nvm_settings() -> crate::movein::roots::NvmSettings {
+        Default::default()
+    }
+
     pub fn uninstall_msi(_product_code: &str) -> Result<Option<i32>> {
         Err(Error::Unimplemented("uninstall_msi on this platform"))
     }

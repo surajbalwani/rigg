@@ -57,6 +57,7 @@ impl Machine for SandboxMachine<'_> {
                 name: p.name,
                 version: p.version,
                 uninstall: p.uninstall,
+                per_user: false,
             })
             .collect())
     }

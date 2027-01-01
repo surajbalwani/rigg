@@ -1,5 +1,6 @@
 //! A pretend PC in a temporary folder, for the tests of the inventory and the job.
 
+use super::roots::NvmSettings;
 use super::{InstallRecord, Machine, Product, RecycleError};
 use crate::setup::{MemoryPathStore, PathStore};
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ pub struct State {
     pub env: BTreeMap<String, String>,
     pub products: Vec<Product>,
     pub records: Vec<InstallRecord>,
+    pub nvm: NvmSettings,
     /// Every change asked of the machine, in order.
     pub calls: Vec<String>,
     /// Exit codes by kind of run (`msi`, `uninstaller`, `manager`); missing means 0.
@@ -125,6 +127,34 @@ impl Fake {
         root
     }
 
+    /// nvm-windows 2, installed for this user, with its stand-in `node` on PATH.
+    pub fn nvm2(&self, versions: &[&str], active: &str) -> PathBuf {
+        let root = self.dir(r"user\AppData\Local\Author Software\nvm");
+        let installs = root.join("installs");
+        for v in versions {
+            node(&installs.join(format!("v{v}")), v);
+        }
+        for file in ["nvm.exe", "proxy.exe", "unins000.exe", r".nodejs\node.exe"] {
+            write(&root.join(file), "x");
+        }
+        self.set_env("NVM_HOME", &root.to_string_lossy());
+        self.store
+            .set_user(&format!(r"{0};{0}\.nodejs", root.display()));
+        let mut s = self.state.lock().unwrap();
+        s.nvm = NvmSettings {
+            install_root: Some(installs),
+            active: Some(active.into()),
+        };
+        s.products.push(Product {
+            code: "nvm_is1".into(),
+            name: "NVM for Windows".into(),
+            version: "2.1.0".into(),
+            uninstall: format!("\"{}\"", root.join("unins000.exe").display()),
+            per_user: true,
+        });
+        root
+    }
+
     /// The Node.js installer: its folder, its record and its product.
     pub fn installer(&self, version: &str) -> PathBuf {
         let dir = self.dir(r"Program Files\nodejs");
@@ -139,6 +169,7 @@ impl Fake {
             name: "Node.js".into(),
             version: version.into(),
             uninstall: format!("MsiExec.exe /I{NODE_CODE}"),
+            per_user: false,
         });
         s.removes.insert("msi", vec![dir.clone()]);
         dir
@@ -162,6 +193,9 @@ impl Machine for Fake {
     }
     fn records(&self) -> crate::Result<Vec<InstallRecord>> {
         Ok(self.state.lock().unwrap().records.clone())
+    }
+    fn nvm_settings(&self) -> NvmSettings {
+        self.state.lock().unwrap().nvm.clone()
     }
     fn run_msi(&self, code: &str) -> crate::Result<Option<i32>> {
         self.call(format!("msi {code}"));

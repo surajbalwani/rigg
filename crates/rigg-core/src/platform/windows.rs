@@ -4,6 +4,7 @@
 //! / `FSCTL_GET_REPARSE_POINT`), which needs no admin rights. The few Win32
 //! functions required are declared by hand to avoid a new dependency.
 
+use crate::movein::roots::NvmSettings;
 use crate::movein::{InstallRecord, Product};
 use crate::{Error, Result};
 use std::ffi::OsStr;
@@ -875,6 +876,11 @@ pub fn run_uninstaller(exe: &Path, args: &[&str]) -> Result<Option<i32>> {
     if unsafe { GetExitCodeProcess(process.0, &mut code) } == 0 {
         return Err(io_err(exe, std::io::Error::last_os_error()));
     }
+    if code == 0 {
+        // A copy of it in the temporary folder deletes it a moment after it ended. Some leave
+        // it there, so this is no failure.
+        wait_gone(exe, std::time::Duration::from_secs(3));
+    }
     Ok(Some(code as i32))
 }
 
@@ -951,6 +957,18 @@ pub fn recycle(folder: &Path) -> Result<()> {
 }
 
 const SHARING_VIOLATION: i32 = 32;
+
+/// Wait until `file` is gone, for at most `limit`. Was it?
+fn wait_gone(file: &Path, limit: std::time::Duration) -> bool {
+    let start = std::time::Instant::now();
+    while file.exists() {
+        if start.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    true
+}
 
 /// Is a file in `folder` held open, or a program in it running? Links are not followed, and
 /// nothing is changed: each file is only opened the way a delete or a write would.
@@ -1107,6 +1125,7 @@ pub fn installed_products() -> Result<Vec<Product>> {
                 name,
                 version: read("DisplayVersion").unwrap_or_default(),
                 uninstall: read("UninstallString").unwrap_or_default(),
+                per_user: hive == HKEY_CURRENT_USER,
                 code,
             });
         }
@@ -1124,6 +1143,24 @@ pub fn node_installer_records() -> Result<Vec<InstallRecord>> {
         }
     }
     Ok(out)
+}
+
+/// What nvm-windows 2 recorded for this user; empty without it. Read-only. Developer mode has
+/// its own pretend machine, so there it is empty as well.
+pub fn nvm_settings() -> NvmSettings {
+    if crate::sandbox::active().is_some() {
+        return NvmSettings::default();
+    }
+    let read = |value: &str| {
+        let key = r"Software\Author Software\Preferences\nvm";
+        let found = read_string_at(HKEY_CURRENT_USER, "HKCU", key, value);
+        let text = found.ok().flatten()?.0;
+        (!text.trim().is_empty()).then_some(text)
+    };
+    NvmSettings {
+        install_root: read("InstallRoot").map(PathBuf::from),
+        active: read("ActiveVersion"),
+    }
 }
 
 /// Uninstall an MSI product with Windows' own progress window, and wait for its exit code.
@@ -1231,6 +1268,21 @@ mod tests {
         );
         drop(waiting.stdin.take());
         assert_eq!(wait_for(&mut waiting, long).unwrap(), Some(7));
+    }
+
+    #[test]
+    fn waiting_for_a_file_to_go_ends_when_it_is_gone_or_after_the_limit() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("unins000.exe");
+        let long = std::time::Duration::from_secs(60);
+        assert!(wait_gone(&file, long), "not there: no waiting");
+        fs::write(&file, "x").unwrap();
+        assert!(!wait_gone(&file, std::time::Duration::ZERO));
+        std::thread::scope(|s| {
+            let waiting = s.spawn(|| wait_gone(&file, long));
+            fs::remove_file(&file).unwrap();
+            assert!(waiting.join().unwrap());
+        });
     }
 
     #[test]
