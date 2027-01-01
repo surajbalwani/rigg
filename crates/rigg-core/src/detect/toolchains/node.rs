@@ -51,6 +51,7 @@ pub fn detect(host: &dyn Host, env: &Env) -> Detection {
         env: &|k| host.env(k),
         list: &|p| host.list_dirs(p),
         is_file: &|p| host.is_file(p),
+        nvm: &host.nvm_settings(),
     };
     let managed: Vec<_> = roots::MANAGERS
         .iter()
@@ -398,6 +399,28 @@ mod tests {
             ]
         );
         assert_eq!(d.active_path.as_deref(), Some(r"C:\nvm4w\nodejs\node.exe"));
+    }
+
+    #[test]
+    fn nvm_2_lists_every_version_it_keeps() {
+        const ROOT: &str = r"C:\Users\me\AppData\Local\Author Software\nvm";
+        let mut h = FakeHost::new()
+            .with_env("NVM_HOME", ROOT)
+            .with_env("PATH", &format!(r"{ROOT};{ROOT}\.nodejs"))
+            .file(&format!(r"{ROOT}\proxy.exe"), 1)
+            .file(&format!(r"{ROOT}\.nodejs\node.exe"), 1)
+            .out(&format!(r"{ROOT}\.nodejs\node.exe"), &["-v"], "v22.2.0")
+            .dir(&format!(r"{ROOT}\installs"), &["v20.1.0", "v22.2.0"])
+            .file(&format!(r"{ROOT}\installs\v20.1.0\node.exe"), 1)
+            .file(&format!(r"{ROOT}\installs\v22.2.0\node.exe"), 1)
+            .dir(r"D:\nodes", &["v18.0.0"])
+            .file(r"D:\nodes\v18.0.0\node.exe", 1);
+        h.nvm.install_root = Some(r"D:\nodes".into());
+        let d = detect(&h, &Env::load(&h));
+        let mut got = versions(&d);
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        let nvm = |v: &str| (v.to_string(), InstallSource::NvmWindows);
+        assert_eq!(got, [nvm("18.0.0"), nvm("20.1.0"), nvm("22.2.0")]);
     }
 
     #[test]

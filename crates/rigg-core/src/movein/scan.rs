@@ -19,6 +19,8 @@ pub(super) enum Route {
     },
     Nvm {
         uninstaller: Option<PathBuf>,
+        /// It was installed for all users, so Windows asks before its uninstaller runs.
+        asks: bool,
         /// `NVM_SYMLINK`, when it is a link: removed itself, never its target.
         link: Option<PathBuf>,
     },
@@ -36,6 +38,17 @@ pub(super) enum Route {
         app: String,
     },
     Manual,
+}
+
+impl Route {
+    /// Removing it makes Windows ask.
+    pub(super) fn asks(&self) -> bool {
+        match self {
+            Route::Msi { .. } | Route::Volta { code: Some(_) } => true,
+            Route::Nvm { asks, .. } => *asks,
+            _ => false,
+        }
+    }
 }
 
 /// A group with what the job needs to know about it.
@@ -133,8 +146,9 @@ fn msi(products: &[Product], name: &str, version: Option<&str>) -> Option<String
     matching.next().is_none().then(|| first.code.clone())
 }
 
-/// NVM for Windows' own uninstaller, only when it sits in the folder rigg is looking at.
-fn nvm_uninstaller(products: &[Product], root: &Path) -> Option<PathBuf> {
+/// NVM for Windows' own uninstaller, only when it sits in the folder rigg is looking at, and
+/// whether it was installed for this user only.
+fn nvm_uninstaller(products: &[Product], root: &Path) -> Option<(PathBuf, bool)> {
     products
         .iter()
         .filter(|p| p.name.starts_with("NVM for Windows"))
@@ -153,7 +167,7 @@ fn nvm_uninstaller(products: &[Product], root: &Path) -> Option<PathBuf> {
                 && name.ends_with(".exe")
                 && exe.is_file()
                 && same(exe.parent()?, root);
-            ours.then_some(exe)
+            ours.then_some((exe, p.per_user))
         })
 }
 
@@ -370,6 +384,7 @@ impl Builder<'_> {
                 env: &|n| machine.env(n),
                 list: &subdirs,
                 is_file: &|p| p.is_file(),
+                nvm: &machine.nvm_settings(),
             },
         );
         let Some((root, dirs)) = found else { return };
@@ -404,7 +419,9 @@ impl Builder<'_> {
         let delete = format!("Delete the folder {shown}.");
         let (name, route, manual) = match source {
             InstallSource::NvmWindows => {
-                let uninstaller = nvm_uninstaller(&self.products, &root);
+                let found = nvm_uninstaller(&self.products, &root);
+                let asks = found.as_ref().is_some_and(|(_, per_user)| !per_user);
+                let uninstaller = found.map(|(exe, _)| exe);
                 let link = self.nvm_link(&root);
                 let manual = match uninstaller {
                     Some(_) => step(
@@ -414,7 +431,12 @@ impl Builder<'_> {
                     ),
                     None => step(delete, None, false),
                 };
-                ("nvm", Route::Nvm { uninstaller, link }, manual)
+                let route = Route::Nvm {
+                    uninstaller,
+                    asks,
+                    link,
+                };
+                ("nvm", route, manual)
             }
             InstallSource::Volta => {
                 let code = msi(&self.products, "Volta", None);
@@ -632,11 +654,21 @@ impl Builder<'_> {
             .find(|d| d.join("node.exe").is_file() && !within(d, self.home));
         let Some(dir) = first.cloned() else { return };
         let volta = dir.join("volta.exe").is_file();
+        let nvm = self.machine.nvm_settings().active;
         for found in &mut self.found {
             let group = &mut found.group;
-            let default = (volta && group.source == InstallSource::Volta)
-                .then(|| volta_default(Path::new(&group.root)))
-                .flatten();
+            let root = Path::new(&group.root);
+            // Their `node` is a stand-in, which says nothing about the version it starts.
+            let default = match group.source {
+                InstallSource::Volta if volta => volta_default(root),
+                NVM if within(&dir, root)
+                    && roots::is_nvm_2(root, &|p| p.is_file())
+                    && !group.versions.iter().any(|v| same(&dir, Path::new(&v.dir))) =>
+                {
+                    nvm.as_deref().and_then(roots::version_from_name)
+                }
+                _ => None,
+            };
             for v in &mut group.versions {
                 v.active = match &default {
                     Some(default) => &v.version == default,
@@ -710,17 +742,7 @@ pub(super) fn inventory(machine: &dyn Machine, home: &Path) -> crate::Result<Inv
     let bin = text(&paths::shims_dir_in(home));
     let mut scan = MoveScan {
         id: String::new(),
-        asks_permission: b.found.iter().any(|f| {
-            matches!(
-                f.route,
-                Route::Msi { .. }
-                    | Route::Nvm {
-                        uninstaller: Some(_),
-                        ..
-                    }
-                    | Route::Volta { code: Some(_) }
-            )
-        }),
+        asks_permission: b.found.iter().any(|f| f.route.asks()),
         groups: b.found.iter().map(|f| f.group.clone()).collect(),
         shared_tools,
         shared_dir: shared.as_deref().map(text),
@@ -817,6 +839,60 @@ mod tests {
     }
 
     #[test]
+    fn nvm_2_keeps_versions_in_installs_and_the_active_one_in_the_registry() {
+        let f = Fake::new();
+        let root = f.nvm2(&["20.1.0", "22.2.0"], "20.1.0");
+        package(
+            &root.join(r"installs\v22.2.0\node_modules"),
+            "cowsay",
+            "1.0.0",
+        );
+        let got = run(&f);
+        let g = only(&got);
+        assert_eq!((g.source, g.name.as_str()), (NVM, "nvm"));
+        assert_eq!(g.root, s(&root));
+        assert_eq!(versions(g), [("22.2.0", false), ("20.1.0", true)]);
+        assert_eq!(g.tools, [tool("cowsay", "1.0.0")]);
+        assert_eq!(g.removal, Removal::Auto);
+        assert!(g.step.open_apps);
+        assert!(!got.asks_permission, "it is installed for this user only");
+    }
+
+    #[test]
+    fn nvm_2_is_found_in_its_default_place_without_its_variable() {
+        let f = Fake::new();
+        f.nvm2(&["22.2.0"], "22.2.0");
+        f.state.lock().unwrap().env.remove("NVM_HOME");
+        assert_eq!(versions(only(&run(&f))), [("22.2.0", true)]);
+    }
+
+    /// Its uninstaller deletes those too, so missing them would lose them.
+    #[test]
+    fn nvm_2_versions_in_another_folder_are_found_as_well() {
+        let f = Fake::new();
+        f.nvm2(&["22.2.0"], "18.0.0");
+        let other = f.dir(r"elsewhere\nodes");
+        node(&other.join("v18.0.0"), "18.0.0");
+        f.state.lock().unwrap().nvm.install_root = Some(other);
+        assert_eq!(
+            versions(only(&run(&f))),
+            [("22.2.0", false), ("18.0.0", true)]
+        );
+    }
+
+    /// The settings of a removed nvm 2 say nothing about the nvm 1 that is there now.
+    #[test]
+    fn nvm_1_ignores_the_settings_of_nvm_2() {
+        let f = Fake::new();
+        let root = f.nvm(&["20.1.0"]);
+        let other = f.dir(r"elsewhere\nodes");
+        node(&other.join("v18.0.0"), "18.0.0");
+        f.state.lock().unwrap().nvm.install_root = Some(other);
+        node(&root.join("installs").join("v16.0.0"), "16.0.0");
+        assert_eq!(versions(only(&run(&f))), [("20.1.0", false)]);
+    }
+
+    #[test]
     fn nvm_in_its_default_place_and_with_its_own_uninstaller() {
         let f = Fake::new();
         let root = f.dir(r"user\AppData\Local\nvm");
@@ -827,6 +903,7 @@ mod tests {
             name: "NVM for Windows 1.2.2".into(),
             version: "1.2.2".into(),
             uninstall: format!("\"{}\"", s(&root.join("unins000.exe"))),
+            per_user: false,
         });
         let got = run(&f);
         assert!(got.asks_permission);

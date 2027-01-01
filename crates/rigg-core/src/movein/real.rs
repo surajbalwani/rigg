@@ -1,5 +1,6 @@
 //! This PC, through `platform::*`. In developer mode the sandbox's pretend machine instead.
 
+use super::roots::NvmSettings;
 use super::{InstallRecord, Machine, Product, RecycleError};
 use crate::platform;
 use crate::setup::{PathStore, RealPathStore};
@@ -37,6 +38,9 @@ impl Machine for RealMachine {
     }
     fn records(&self) -> crate::Result<Vec<InstallRecord>> {
         platform::node_installer_records()
+    }
+    fn nvm_settings(&self) -> NvmSettings {
+        platform::nvm_settings()
     }
     fn run_msi(&self, product_code: &str) -> crate::Result<Option<i32>> {
         platform::uninstall_msi(product_code)

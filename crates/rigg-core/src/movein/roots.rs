@@ -17,12 +17,22 @@ pub const MANAGERS: [InstallSource; 3] = [
 
 type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
 
+/// What nvm-windows 2 keeps in the registry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NvmSettings {
+    /// The folder it installs versions into.
+    pub install_root: Option<PathBuf>,
+    /// The version its `node` starts.
+    pub active: Option<String>,
+}
+
 /// The machine's folders, as far as finding versions needs them.
 pub struct Folders<'a> {
     pub env: Lookup<'a>,
     /// Immediate subfolders; empty for a missing one.
     pub list: &'a dyn Fn(&Path) -> Vec<PathBuf>,
     pub is_file: &'a dyn Fn(&Path) -> bool,
+    pub nvm: &'a NvmSettings,
 }
 
 impl Folders<'_> {
@@ -54,7 +64,11 @@ fn candidates(source: InstallSource, f: &Folders<'_>) -> Vec<PathBuf> {
     let (own, usual): (&str, Vec<Option<PathBuf>>) = match source {
         InstallSource::NvmWindows => (
             "NVM_HOME",
-            vec![under("APPDATA", "nvm"), under("LOCALAPPDATA", "nvm")],
+            vec![
+                under("APPDATA", "nvm"),
+                under("LOCALAPPDATA", "nvm"),
+                under("LOCALAPPDATA", r"Author Software\nvm"),
+            ],
         ),
         InstallSource::Fnm => (
             "FNM_DIR",
@@ -73,16 +87,40 @@ fn candidates(source: InstallSource, f: &Folders<'_>) -> Vec<PathBuf> {
     }
 }
 
+/// Is the nvm-windows in `root` version 2? Its `node` is a copy of this program.
+pub fn is_nvm_2(root: &Path, is_file: &dyn Fn(&Path) -> bool) -> bool {
+    is_file(&root.join("proxy.exe"))
+}
+
+/// The folders nvm-windows keeps its version folders in.
+fn nvm_parents(root: &Path, f: &Folders<'_>) -> Vec<PathBuf> {
+    if !is_nvm_2(root, f.is_file) {
+        return vec![root.to_path_buf()];
+    }
+    let plain = |p: &Path| {
+        let names = p.components().map(|c| c.as_os_str().to_ascii_lowercase());
+        names.collect::<Vec<_>>()
+    };
+    let usual = root.join("installs");
+    let other = f.nvm.install_root.clone();
+    let other = other.filter(|dir| dir.is_absolute() && plain(dir) != plain(&usual));
+    [Some(usual), other].into_iter().flatten().collect()
+}
+
 /// The version folders of `source` under `root`.
 pub fn version_dirs(source: InstallSource, root: &Path, f: &Folders<'_>) -> Vec<VersionDir> {
-    let (parent, inner, needs_v) = match source {
-        InstallSource::NvmWindows => (root.to_path_buf(), None, true),
-        InstallSource::Fnm => (root.join("node-versions"), Some("installation"), true),
-        InstallSource::Volta => (root.join("tools").join("image").join("node"), None, false),
+    let (parents, inner, needs_v) = match source {
+        InstallSource::NvmWindows => (nvm_parents(root, f), None, true),
+        InstallSource::Fnm => (vec![root.join("node-versions")], Some("installation"), true),
+        InstallSource::Volta => {
+            let image = root.join("tools").join("image");
+            (vec![image.join("node")], None, false)
+        }
         _ => return Vec::new(),
     };
-    (f.list)(&parent)
-        .into_iter()
+    parents
+        .iter()
+        .flat_map(|parent| (f.list)(parent))
         .filter_map(|folder| {
             let name = folder.file_name()?.to_string_lossy().into_owned();
             if needs_v && !name.starts_with(['v', 'V']) {

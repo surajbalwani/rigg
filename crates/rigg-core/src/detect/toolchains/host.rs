@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use super::super::path_lookup::{DEFAULT_PATHEXT, find_all};
 use super::super::process;
+use crate::movein::roots::NvmSettings;
 
 /// Per-command timeout (contract: 5 s).
 pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,6 +41,10 @@ pub trait Host: Sync {
     fn run(&self, program: &Path, args: &[&str]) -> Option<Cmd>;
     /// The current directory (the "scan directory").
     fn cwd(&self) -> PathBuf;
+    /// What nvm-windows 2 recorded.
+    fn nvm_settings(&self) -> NvmSettings {
+        NvmSettings::default()
+    }
 }
 
 /// All matches of `bin` on PATH (PATH order, deduplicated), see [`find_all`].
@@ -98,6 +103,10 @@ impl Host for RealHost {
     fn cwd(&self) -> PathBuf {
         std::env::current_dir().unwrap_or_default()
     }
+
+    fn nvm_settings(&self) -> NvmSettings {
+        crate::platform::nvm_settings()
+    }
 }
 
 #[cfg(test)]
@@ -116,6 +125,7 @@ pub(crate) mod testutil {
         pub texts: HashMap<String, String>,
         pub cmds: HashMap<String, Cmd>,
         pub cwd: String,
+        pub nvm: NvmSettings,
         pub calls: Mutex<Vec<String>>,
     }
 
@@ -181,6 +191,9 @@ pub(crate) mod testutil {
     }
 
     impl Host for FakeHost {
+        fn nvm_settings(&self) -> NvmSettings {
+            self.nvm.clone()
+        }
         fn env(&self, key: &str) -> Option<String> {
             self.env.get(&key.to_lowercase()).cloned()
         }

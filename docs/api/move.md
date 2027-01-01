@@ -55,7 +55,8 @@ Where each source is looked for (environment first, then the default place; entr
 
 | Source | Versions | Tools |
 |---|---|---|
-| nvm-windows | `v*\node.exe` in `NVM_HOME`, else `%APPDATA%\nvm`, `%LOCALAPPDATA%\nvm` | each version's own `node_modules` |
+| nvm-windows 1 | `v*\node.exe` in `NVM_HOME`, else `%APPDATA%\nvm`, `%LOCALAPPDATA%\nvm` | each version's own `node_modules` |
+| nvm-windows 2 | `v*\node.exe` in `NVM_HOME\installs`, else `%LOCALAPPDATA%\Author Software\nvm\installs`, and in `InstallRoot` when that is another folder | the same |
 | fnm | `node-versions\v*\installation\node.exe` in `FNM_DIR`, else `%APPDATA%\fnm`, `%LOCALAPPDATA%\fnm`, `%USERPROFILE%\.fnm` | each version's own `node_modules` |
 | Volta | `tools\image\node\*\node.exe` in `VOLTA_HOME`, else `%LOCALAPPDATA%\Volta` | `tools\image\packages` |
 | Scoop | `apps\nodejs*\current\node.exe` in `SCOOP`, else `%USERPROFILE%\scoop` | `persist\<app>\bin\node_modules` |
@@ -63,6 +64,7 @@ Where each source is looked for (environment first, then the default place; entr
 | others | any other `node.exe` on the machine or user PATH that isn't rigg's or a launcher of the above | none |
 
 - The version comes from the folder name where the manager names it that way, else from the installer record, else from `node.exe --version`.
+- nvm-windows 2 keeps `InstallRoot` and `ActiveVersion` in `HKCU\Software\Author Software\Preferences\nvm`. Its `node` on PATH is a stand-in that starts the active version, so `active` comes from there. Its uninstaller deletes every version, so versions in another `InstallRoot` have to be found too.
 - The **shared folder** is `prefix` in `%USERPROFILE%\.npmrc`, else `%APPDATA%\npm`.
 - A manager with no Node.js version in it is not a group. A folder is never in two groups. Links are resolved before comparing.
 - rigg's own home, and anything inside it, never counts.
@@ -120,7 +122,7 @@ Groups that need permission come after the other groups, so a "no" never leaves 
 | Source | Route |
 |---|---|
 | Node.js installer | its MSI, as before (`msiexec /x {code} /passive /norestart`), only when Windows lists exactly one matching product |
-| nvm-windows | its own uninstaller when Windows lists "NVM for Windows" with an `unins*.exe` inside the same folder (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`), then what is left of the folder; without an uninstaller, the folder |
+| nvm-windows | its own uninstaller when Windows lists "NVM for Windows" with an `unins*.exe` inside the same folder (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`), then what is left of the folder; without an uninstaller, the folder. It asks for permission only when it was installed for all users |
 | Volta | its MSI ("Volta"), then its folder |
 | fnm | its folder; the program itself through the package manager it came from (`winget`, `scoop`), else `left` as `manual` |
 | Scoop | `scoop uninstall <app>` |
