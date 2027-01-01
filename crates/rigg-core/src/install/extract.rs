@@ -189,8 +189,8 @@ thread_local! {
 }
 
 /// Run `f` on this thread before each retry of [`rename_patiently`], so a test can let go of a
-/// file at exactly that moment.
-#[cfg(test)]
+/// file at exactly that moment. Only Windows refuses to rename a folder with an open file in it.
+#[cfg(all(test, windows))]
 pub(crate) fn before_retry(f: impl FnMut() + 'static) {
     BEFORE_RETRY.set(Box::new(f));
 }
