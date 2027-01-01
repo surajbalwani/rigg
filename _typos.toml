@@ -34,3 +34,5 @@ udpate = "udpate"
 # `FO_`/`FOF_`: the prefixes of Windows' shell file operation constants (`FO_DELETE`).
 fo = "fo"
 fof = "fof"
+# `head.cose`: a file nvm-windows 2 puts in its folder (COSE is a signature format).
+cose = "cose"
