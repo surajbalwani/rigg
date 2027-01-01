@@ -416,7 +416,9 @@ function Install-Manager {
 }
 
 function Test-Move {
-  $exe = Get-ChildItem "$root\target\debug\deps\clean_windows-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1
+  # Where Cargo puts it depends on its version.
+  $exe = Get-ChildItem "$root\target\debug" -Recurse -Filter 'clean_windows-*.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
+  if (-not $exe) { throw 'The test program is not built.' }
   $mode = if ($Case -eq 'node-fresh') { 'fresh' } else { 'everything' }
   Title "The machine ($Case)"
   Remove-PreinstalledNode
