@@ -20,6 +20,7 @@ pub use types::*;
 use crate::adopt::{self, AdoptProgress, AdoptStage};
 use crate::globals::{self, GlobalAction, GlobalCtx, GlobalEvent, GlobalStage};
 use crate::install::{CancelToken, Progress, Stage};
+use crate::movein::{self, MoveEvent};
 use crate::ops::{self, Env, OpError, SpecPreview};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -187,6 +188,41 @@ impl Emitter {
         }
     }
 
+    /// Turns a move's events into step / stage / progress / log events.
+    fn move_event(&self, e: MoveEvent) {
+        match e {
+            MoveEvent::Step {
+                step,
+                name,
+                index,
+                total,
+                can_stop,
+            } => {
+                {
+                    // Every step reports its stages anew.
+                    let mut st = lock(&self.state);
+                    st.stage = None;
+                    st.throttle.reset();
+                }
+                self.emit(JobEvent::Step {
+                    job_id: self.job_id.clone(),
+                    step,
+                    name,
+                    index,
+                    total,
+                    can_stop,
+                });
+            }
+            MoveEvent::Adopt(p) => self.adopt_progress(p),
+            MoveEvent::Install(p) => self.progress(p),
+            MoveEvent::Log(line) => {
+                if lock(&self.state).log_throttle.allow(Instant::now(), false) {
+                    self.log(LogLevel::Info, &line);
+                }
+            }
+        }
+    }
+
     fn progress(&self, p: Progress) {
         let (stage, pstage) = match p.stage {
             Stage::FetchingIndex => (StageName::Index, None),
@@ -237,6 +273,17 @@ fn execute(
 ) -> Result<JobResult, JobError> {
     require_node(request.toolchain())?;
     match request {
+        JobRequest::Move { mode, scan, .. } => {
+            let machine = env.machine.as_deref().ok_or_else(error::no_machine)?;
+            let moved = movein::run(env, machine, *mode, scan, cancel, &|e| em.move_event(e))
+                .map_err(|e| error::from_move(&e))?;
+            Ok(JobResult::Move {
+                mode: *mode,
+                versions: moved.versions,
+                tools: moved.tools,
+                left: moved.left,
+            })
+        }
         JobRequest::Install { spec, .. } => {
             if spec.trim().is_empty() {
                 return Err(op_err(OpError::InvalidSpec("missing version spec".into())));
@@ -456,6 +503,10 @@ fn same_request(a: &JobRequest, b: &JobRequest) -> bool {
                 path: pb,
             },
         ) => ta == tb && adopt::source_key(Path::new(pa)) == adopt::source_key(Path::new(pb)),
+        // One move at a time, whatever it was asked to do.
+        (JobRequest::Move { toolchain: ta, .. }, JobRequest::Move { toolchain: tb, .. }) => {
+            ta == tb
+        }
         _ => a == b,
     }
 }
@@ -466,6 +517,7 @@ fn busy_message(r: &JobRequest) -> String {
             format!("{toolchain} {} is already being installed", spec.trim())
         }
         JobRequest::Adopt { .. } => "That folder is already being adopted".to_string(),
+        JobRequest::Move { .. } => "Moving is already under way".to_string(),
         _ => "The same action is already queued or running".to_string(),
     }
 }

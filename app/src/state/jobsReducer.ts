@@ -6,9 +6,12 @@ import {
   type JobResult,
   type JobState,
   type JobSummary,
+  type MoveStep,
   type Stage,
 } from '../api/jobs';
 import type { ToolchainId } from '../api/toolchains';
+import { APP_NAME } from '../brand';
+import { doneNotice } from '../pages/move/model';
 
 /** Every stage in the order the CLI runs them (docs/api/actions.md): install uses all but `copy`, adopt only verify, copy, finalize. */
 export const STAGE_ORDER: Stage[] = ['index', 'signature', 'download', 'verify', 'extract', 'copy', 'npm', 'finalize'];
@@ -29,6 +32,8 @@ export interface JobView {
   seen: Stage[];
   progress: { stage: 'download' | 'extract' | 'copy'; done: number; total: number | null } | null;
   logs: { level: 'info' | 'warn'; message: string }[];
+  /** What a move is doing now (docs/api/move.md). */
+  step: { step: MoveStep; name: string; index: number; total: number; canStop: boolean } | null;
   result: JobResult | null;
   error: JobError | null;
   /** True once the result/error has been fetched after the job ended. */
@@ -93,6 +98,7 @@ const blank = (jobId: string): JobView => ({
   seen: [],
   progress: null,
   logs: [],
+  step: null,
   result: null,
   error: null,
   settled: false,
@@ -123,6 +129,11 @@ function applyEvent(v: JobView, e: JobEvent): JobView {
   if (e.type === 'state') {
     if (isTerminal(v.state) && !isTerminal(e.state)) return v; // terminal states are final
     return { ...v, state: e.state, result: e.result ?? v.result, error: e.error ?? v.error };
+  }
+  if (e.type === 'step') {
+    const { step, name, index, total, canStop } = e;
+    // Each step has its own stages and progress.
+    return { ...v, step: { step, name, index, total, canStop }, stage: null, seen: [], progress: null };
   }
   if (e.type === 'stage') return advance(v, e.stage);
   if (e.type === 'log') return { ...v, logs: [...v.logs, { level: e.level, message: e.message }] };
@@ -187,11 +198,23 @@ function globalNotice(v: JobView, req: GlobalRequest, base: Pick<Notice, 'id' | 
   };
 }
 
+/** The toast for a move: success when it all moved, else what stopped it. The window shows everything else. */
+function moveNotice(v: JobView, base: Pick<Notice, 'id' | 'jobId' | 'action'>): Notice {
+  const r = v.result;
+  if (v.state === 'succeeded' && r?.kind === 'move')
+    return { ...base, tone: 'success', ...doneNotice(r.versions, r.tools) };
+  if (v.state === 'cancelled')
+    return { ...base, tone: 'info', title: `Cancelled: move ${NAME}`, detail: 'Nothing was removed.' };
+  const why = v.error?.message ?? 'The job failed.';
+  return { ...base, tone: 'error', title: `Couldn't move ${NAME}`, detail: `${why} Nothing was removed.` };
+}
+
 /** Builds the toast for a finished job. */
 export function noticeFor(v: JobView): Notice {
   const base = { id: v.jobId, jobId: v.jobId, action: null as Notice['action'] };
   const req = v.request;
   if (isGlobalRequest(req)) return globalNotice(v, req, base);
+  if (req?.kind === 'move') return moveNotice(v, base);
   const kind = req?.kind ?? 'install';
   const verb =
     kind === 'install'
@@ -217,7 +240,7 @@ export function noticeFor(v: JobView): Notice {
         ...base,
         tone: 'success',
         title: r.alreadyInstalled ? `${name} was already installed` : `Installed ${name}`,
-        detail: r.setAsDefault ? `rigg's default is now v${r.version}.` : null,
+        detail: r.setAsDefault ? `${APP_NAME}'s default is now v${r.version}.` : null,
         action,
         ...(r.setAsDefault ? { defaultOf: req?.toolchain ?? 'node' } : {}),
       };
@@ -234,7 +257,7 @@ export function noticeFor(v: JobView): Notice {
       return {
         ...base,
         tone: 'success',
-        title: `rigg's default is now v${r.version}`,
+        title: `${APP_NAME}'s default is now v${r.version}`,
         detail: null,
         defaultOf: req?.toolchain ?? 'node',
       };
@@ -245,9 +268,9 @@ export function noticeFor(v: JobView): Notice {
         ...base,
         tone: 'success',
         title: r.alreadyInstalled
-          ? `${NAME} v${r.version} is already in rigg`
-          : `Adopted ${NAME} v${r.version} into rigg`,
-        detail: r.setAsDefault ? `${kept} rigg's default is now v${r.version}.` : kept,
+          ? `${NAME} v${r.version} is already in ${APP_NAME}`
+          : `Adopted ${NAME} v${r.version} into ${APP_NAME}`,
+        detail: r.setAsDefault ? `${kept} ${APP_NAME}'s default is now v${r.version}.` : kept,
         adoptedFrom: r.from,
         ...(r.setAsDefault ? { defaultOf: req?.toolchain ?? 'node' } : {}),
       };
@@ -279,7 +302,10 @@ export function noticeFor(v: JobView): Notice {
   };
 }
 
-const silenced = (v: JobView): boolean => v.watch === 'all' || (v.watch === 'errors' && v.state !== 'succeeded');
+const silenced = (v: JobView): boolean =>
+  v.watch === 'all' ||
+  (v.watch === 'errors' && v.state !== 'succeeded') ||
+  (v.result?.kind === 'move' && v.result.left.length > 0); // the window shows what is left
 
 function finish(s: JobsState, v: JobView): JobsState {
   const next = put(s, { ...v, settled: true });

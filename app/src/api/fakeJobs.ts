@@ -1,5 +1,6 @@
 import { fixtureToolchains } from './fixtures/toolchains';
 import type { AdoptPlan } from './adopt';
+import { getFakeMove } from './fixtures/move';
 import type {
   ChangedEvent,
   JobError,
@@ -9,6 +10,7 @@ import type {
   JobState,
   JobSubscriber,
   JobSummary,
+  MoveStep,
   ResolveResult,
   Stage,
 } from './jobs';
@@ -332,6 +334,7 @@ export class FakeJobRunner {
       return this.setDefault(req.version);
     }
     if (req.kind === 'adopt') return this.adopt(job, req.toolchain, req.path);
+    if (req.kind === 'move') return this.move(job, req);
     if (req.kind === 'global-install' || req.kind === 'global-update' || req.kind === 'global-uninstall')
       return this.globalJob(job, req);
     throw new Failed({ code: 'unsupported', message: `"${req.kind}" isn't supported yet.`, hint: null });
@@ -411,6 +414,48 @@ export class FakeJobRunner {
     this.removed.delete(plan.version);
     if (plan.willSetDefault) this.defaultVersion = plan.version;
     return { ...base, alreadyInstalled: false, setAsDefault: plan.willSetDefault };
+  }
+
+  /** docs/api/move.md: get everything first, then remove. */
+  private async move(job: Job, req: Extract<JobRequest, { kind: 'move' }>): Promise<JobResult> {
+    const fake = getFakeMove();
+    const scan = await fake.scan();
+    if (scan.id !== req.scan) {
+      throw new Failed({ code: 'stale-preview', message: 'What is installed changed since it was shown.', hint: null });
+    }
+    const everything = req.mode === 'everything';
+    const found = [...new Set(scan.groups.flatMap((g) => g.versions.map((v) => v.version)))];
+    const versions = everything ? found : [INDEX[0].version];
+    const names = everything
+      ? [...new Set([...scan.groups.flatMap((g) => g.tools), ...scan.sharedTools].map((t) => t.name))]
+      : [];
+    const get = everything ? ('copy' as const) : ('install' as const);
+    const plan: { step: MoveStep; name: string }[] = [
+      ...versions.map((v) => ({ step: get, name: `Node ${v}` })),
+      ...(names.length > 0 ? [{ step: 'tools' as const, name: scan.groups[0]?.name ?? 'npm' }] : []),
+      ...(scan.needsPath ? [{ step: 'path' as const, name: 'PATH' }] : []),
+      ...scan.groups.map((g) => ({ step: 'remove' as const, name: g.name })),
+    ];
+    const { jobId } = job.summary;
+    for (const [i, { step, name }] of plan.entries()) {
+      const removing = step === 'remove';
+      this.emit({ jobId, type: 'step', step, name, index: i + 1, total: plan.length, canStop: !removing });
+      if (step === 'copy' || step === 'install') {
+        if (fake.copyFails) throw new Failed(DEFAULT_ERRORS.copy);
+        await this.steps(job, step === 'copy' ? 'copy' : 'download', 5, ADOPT_BYTES, 120);
+      } else if (!removing) await this.wait(job, 500);
+      // The first removal can't be undone, so from here Stop is ignored.
+      else await new Promise((r) => setTimeout(r, 800 * this.scale));
+    }
+    for (const version of versions) {
+      if (this.installed().some((v) => v.version === version && v.source === 'rigg')) continue;
+      const first = !this.installed().some((v) => v.isDefault);
+      this.added.push(this.versionRecord(version, first));
+      this.removed.delete(version);
+      if (first) this.defaultVersion = version;
+    }
+    const left = fake.finish(versions, names);
+    return { kind: 'move', mode: req.mode, versions, tools: names, left };
   }
 
   /** The npm globals as they are now: the fixture's, or `base`, plus what this runner changed. */

@@ -4,6 +4,7 @@ use crate::adopt::{AdoptDeps, AdoptError};
 use crate::install::DownloadOptions;
 use crate::install::testutil::{TestServer, make_zip, pseudo_random, serve};
 use crate::install::verify;
+use crate::movein::MoveError;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -206,6 +207,138 @@ fn cancel_when(rig: &Rig, pred: impl Fn(&JobEvent) -> bool + Send + Sync + 'stat
             q.cancel(j.job_id());
         }
     });
+}
+
+// ---------------------------------------------------------------- move
+
+fn move_request(mode: crate::movein::MoveMode, scan: &str) -> JobRequest {
+    JobRequest::Move {
+        toolchain: "node".into(),
+        mode,
+        scan: scan.into(),
+    }
+}
+
+/// A queue whose machine is a pretend PC with nvm on it.
+fn move_rig() -> (
+    Arc<crate::movein::testkit::Fake>,
+    Arc<RecordingSink>,
+    JobQueue,
+) {
+    let fake = Arc::new(crate::movein::testkit::Fake::new());
+    fake.nvm(&["20.1.0"]);
+    let src = fake.dir(crate::shims::SHIM_SOURCE_NAME);
+    crate::movein::testkit::write(&src, "shim");
+    let mut env = Env::new(fake.home());
+    env.shim_source = Some(src);
+    env.adopt_deps = AdoptDeps::new(
+        |exe| {
+            let s = std::fs::read_to_string(exe).map_err(|e| e.to_string())?;
+            Ok(s.replace("EXE-", "v"))
+        },
+        |_| None,
+    );
+    env.machine = Some(fake.clone());
+    let sink = Arc::new(RecordingSink::new());
+    let q = JobQueue::new(env, sink.clone());
+    (fake, sink, q)
+}
+
+fn move_id(fake: &crate::movein::testkit::Fake) -> String {
+    crate::movein::scan(fake, &fake.home()).unwrap().id
+}
+
+fn finished(q: &JobQueue, req: JobRequest) -> JobSummary {
+    let id = q.submit(req).unwrap();
+    q.wait(&id, WAIT).expect("job settles")
+}
+
+#[test]
+fn a_move_reports_each_step_and_what_it_did() {
+    use crate::movein::MoveMode;
+    let (fake, sink, q) = move_rig();
+    let done = finished(&q, move_request(MoveMode::Everything, &move_id(&fake)));
+    assert_eq!(done.state, JobState::Succeeded, "{:?}", done.error);
+    assert_eq!(
+        serde_json::to_value(done.result.unwrap()).unwrap(),
+        json!({"kind": "move", "mode": "everything", "versions": ["20.1.0"], "tools": [], "left": []})
+    );
+    let steps: Vec<_> = sink
+        .job_events(&done.job_id)
+        .into_iter()
+        .filter(|e| matches!(e, JobEvent::Step { .. }))
+        .map(|e| serde_json::to_value(e).unwrap())
+        .collect();
+    assert_eq!(
+        steps[0],
+        json!({"type": "step", "jobId": done.job_id, "step": "copy", "name": "Node 20.1.0",
+               "index": 1, "total": 3, "canStop": true})
+    );
+    assert_eq!(steps[2]["step"], "remove");
+    assert_eq!(steps[2]["canStop"], false);
+    assert!(
+        sink.events()
+            .iter()
+            .any(|e| matches!(e, Event::Changed { toolchains } if toolchains == &["node"]))
+    );
+}
+
+#[test]
+fn a_stale_move_fails_and_still_says_node_changed() {
+    use crate::movein::MoveMode;
+    let (_fake, sink, q) = move_rig();
+    let done = finished(&q, move_request(MoveMode::Fresh, "old"));
+    assert_eq!(done.state, JobState::Failed);
+    assert_eq!(code_of(&done), ErrorCode::StalePreview);
+    assert_eq!(
+        serde_json::to_value(ErrorCode::StalePreview).unwrap(),
+        "stale-preview"
+    );
+    assert!(
+        sink.events()
+            .iter()
+            .any(|e| matches!(e, Event::Changed { .. }))
+    );
+}
+
+#[test]
+fn a_move_can_be_cancelled_before_anything_is_removed() {
+    use crate::movein::MoveMode;
+    let (fake, sink, q) = move_rig();
+    let queue = q.clone();
+    sink.set_hook(move |e| {
+        if let Event::Job(j @ JobEvent::Step { .. }) = e {
+            queue.cancel(j.job_id());
+        }
+    });
+    let done = finished(&q, move_request(MoveMode::Everything, &move_id(&fake)));
+    assert_eq!(done.state, JobState::Cancelled);
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn one_move_at_a_time_and_only_with_a_machine() {
+    use crate::movein::MoveMode;
+    let (_fake, sink, q) = move_rig();
+    let gate = Gate::on(&sink, "job-1");
+    q.submit(move_request(MoveMode::Fresh, "a")).unwrap();
+    let again = q.submit(move_request(MoveMode::Everything, "b"));
+    assert_eq!(again.unwrap_err().code, ErrorCode::Busy);
+    gate.release();
+
+    let home = tempfile::tempdir().unwrap();
+    let q = JobQueue::new(
+        Env::new(home.path().to_path_buf()),
+        Arc::new(RecordingSink::new()),
+    );
+    let done = finished(&q, move_request(MoveMode::Fresh, "a"));
+    assert_eq!(code_of(&done), ErrorCode::Unsupported);
+
+    let r: JobRequest = serde_json::from_value(
+        json!({"kind": "move", "toolchain": "node", "mode": "everything", "scan": "x"}),
+    )
+    .unwrap();
+    assert_eq!(r, move_request(MoveMode::Everything, "x"));
 }
 
 // ---------------------------------------------------------------- wire format
@@ -613,7 +746,7 @@ fn shim_trouble_is_a_warning_not_a_failure() {
     assert_eq!(rig.q.wait(&id, WAIT).unwrap().state, JobState::Succeeded);
     assert!(rig.sink.job_events(&id).iter().any(|e| matches!(
         e,
-        JobEvent::Log { level: LogLevel::Warn, message, .. } if message.starts_with("could not set up shims")
+        JobEvent::Log { level: LogLevel::Warn, message, .. } if message.starts_with("could not put rigg's files in place")
     )));
 }
 
@@ -1083,6 +1216,27 @@ fn error_mapping_covers_every_op_error() {
         error::from_adopt(&AdoptError::Cancelled).code,
         ErrorCode::Cancelled
     );
+    // The move window is for everyone: no paths, addresses or error numbers for the two usual ones.
+    let full = "C:\\nvm\\node.exe: There is not enough space on the disk. (os error 112)";
+    let e = error::from_move(&MoveError::Adopt(AdoptError::Io(full.into())));
+    assert_eq!(
+        (e.code, e.message.as_str()),
+        (ErrorCode::Io, "There is not enough free space on this disk")
+    );
+    assert!(e.hint.is_some());
+    for offline in [
+        MoveError::Op(OpError::IndexFetch("https://x: os error 11001".into())),
+        MoveError::Core(Error::Download("https://x: os error 11001".into())),
+    ] {
+        let e = error::from_move(&offline);
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            (ErrorCode::Network, "Node.js could not be downloaded")
+        );
+        assert!(e.hint.is_some());
+    }
+    let e = error::from_move(&MoveError::Adopt(AdoptError::Io("x is a link".into())));
+    assert_eq!(e.message, "x is a link");
     assert_eq!(
         error::unsupported_toolchain("go").code,
         ErrorCode::Unsupported
@@ -1428,7 +1582,7 @@ fn a_shim_problem_during_adopt_is_a_warn_log_not_a_failure() {
     let ev = a.rig.sink.job_events(&s.job_id);
     assert!(ev.iter().any(|e| matches!(
         e,
-        JobEvent::Log { level: LogLevel::Warn, message, .. } if message.starts_with("could not set up shims")
+        JobEvent::Log { level: LogLevel::Warn, message, .. } if message.starts_with("could not put rigg's files in place")
     )));
 }
 
@@ -1648,7 +1802,7 @@ mod globals_jobs {
             .collect();
         assert_eq!(logs, ["npm info one", "npm info two"]);
         assert!(!ev.iter().any(|e| matches!(e, JobEvent::Progress { .. })));
-        assert!(rig.home.path().join("shims/tsc.exe").is_file());
+        assert!(rig.home.path().join("bin/tsc.exe").is_file());
         assert!(rig.sink.events().contains(&Event::Changed {
             toolchains: vec!["node".into()]
         }));
@@ -1668,7 +1822,7 @@ mod globals_jobs {
                 removed_bins: vec!["tsc".into()]
             })
         );
-        assert!(!rig.home.path().join("shims/tsc.exe").exists());
+        assert!(!rig.home.path().join("bin/tsc.exe").exists());
     }
 
     #[test]
@@ -1841,9 +1995,9 @@ mod globals_jobs {
         let rig = GRig::new(ts_runner());
         rig.vdir("22.1.0");
         rig.run(g_install("22.1.0", "typescript", None));
-        assert!(rig.home.path().join("shims/tsc.exe").is_file());
+        assert!(rig.home.path().join("bin/tsc.exe").is_file());
         let (_, s) = rig.run(uninstall("22.1.0", Some(true)));
         assert_eq!(s.state, JobState::Succeeded, "{s:?}");
-        assert!(!rig.home.path().join("shims/tsc.exe").exists());
+        assert!(!rig.home.path().join("bin/tsc.exe").exists());
     }
 }

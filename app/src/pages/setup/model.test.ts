@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { DoctorCheck } from '../../api/setup';
 import { makeSetup, makeShadow } from '../../test/setupBuilders';
 import {
-  SHIM_ACTION_LABEL,
   STATE_LABEL,
   capitalizeMessage,
   checkCounts,
@@ -71,13 +70,12 @@ describe('diffPaths', () => {
 describe('labels', () => {
   it('covers every state and shim action with words', () => {
     expect(STATE_LABEL).toEqual({ 'not-set-up': 'Not set up', 'needs-repair': 'Needs repair', ready: 'Ready' });
-    expect(SHIM_ACTION_LABEL).toEqual({ create: 'Create', update: 'Update', 'up-to-date': 'Up to date' });
   });
 
   it('stateSummary explains each state', () => {
-    expect(stateSummary(makeSetup({ state: 'not-set-up' }))).toMatch(/not on your user PATH/);
+    expect(stateSummary(makeSetup({ state: 'not-set-up' }))).toMatch(/isn't on your PATH/);
     expect(stateSummary(makeSetup({ state: 'needs-repair' }))).toMatch(/missing or out of date/);
-    expect(stateSummary(makeSetup({ state: 'ready' }))).toMatch(/first on your user PATH|on your user PATH/);
+    expect(stateSummary(makeSetup({ state: 'ready' }))).toMatch(/is on your PATH/);
   });
 });
 
@@ -88,20 +86,24 @@ describe('inactiveReason', () => {
   it('is null while the status is unknown', () => {
     expect(inactiveReason(null, 'node')).toBeNull();
   });
-  it('not set up, nothing shadowing: asks to set up rigg', () => {
-    expect(inactiveReason(makeSetup({ state: 'not-set-up' }), 'node')).toBe('Set up rigg to make it active.');
-    expect(inactiveReason(makeSetup({ state: 'needs-repair' }), 'node')).toBe('Set up rigg to make it active.');
+  it('not set up, nothing shadowing: says to add rigg to PATH', () => {
+    expect(inactiveReason(makeSetup({ state: 'not-set-up' }), 'node')).toBe(
+      'Add rigg to PATH in Settings to make it active.',
+    );
+    expect(inactiveReason(makeSetup({ state: 'needs-repair' }), 'node')).toBe(
+      'Repair rigg in Settings to make it active.',
+    );
   });
-  it('ready and shadowed: names what runs first, then the fix, and never says set up', () => {
+  it('ready and shadowed: names what runs first, then the fix, and never points at Settings', () => {
     const s = makeSetup({ state: 'ready', shadowedBy: [shadow()] });
     expect(inactiveReason(s, 'node')).toBe(
       `Not active: C:\\Program Files\\nodejs\\node.exe runs first (system PATH). ${SHADOW_FIX}`,
     );
   });
-  it('not ready and shadowed: names the shadow and adds "Then set up rigg."', () => {
+  it('not ready and shadowed: names the shadow and adds what to do in Settings', () => {
     const s = makeSetup({ state: 'not-set-up', shadowedBy: [shadow()] });
     expect(inactiveReason(s, 'node')).toBe(
-      `Not active: C:\\Program Files\\nodejs\\node.exe runs first (system PATH). ${SHADOW_FIX} Then set up rigg.`,
+      `Not active: C:\\Program Files\\nodejs\\node.exe runs first (system PATH). ${SHADOW_FIX} Then add rigg to PATH in Settings.`,
     );
   });
   it('a user-scope shadow says user PATH', () => {
@@ -117,12 +119,12 @@ describe('inactiveReason', () => {
     expect(inactiveReason(s, 'node', () => false)).toBe(`${head} ${SHADOW_FIX}`);
     expect(inactiveReason(s, 'node')).toBe(`${head} ${SHADOW_FIX}`);
   });
-  it('the adopted predicate gets the shadow, and "Then set up rigg." still follows', () => {
+  it('the adopted predicate gets the shadow, and the Settings step still follows', () => {
     const s = makeSetup({ state: 'not-set-up', shadowedBy: [shadow({ fixAdopted: 'Uninstall it from Apps.' })] });
     const seen: string[] = [];
     const text = inactiveReason(s, 'node', (sh) => (seen.push(sh.dir), true));
     expect(seen).toEqual(['C:\\Program Files\\nodejs']);
-    expect(text).toMatch(/ Uninstall it from Apps\. Then set up rigg\.$/);
+    expect(text).toMatch(/ Uninstall it from Apps\. Then add rigg to PATH in Settings\.$/);
   });
   it('ready and not shadowed: open a new terminal', () => {
     expect(inactiveReason(makeSetup({ state: 'ready' }), 'node')).toBe('Open a new terminal to use it.');
@@ -135,7 +137,10 @@ describe('inactiveReason', () => {
 describe('capitalizeMessage (S5)', () => {
   it('upper-cases the first letter', () => {
     expect(capitalizeMessage('shims are not set up')).toBe('Shims are not set up');
-    expect(capitalizeMessage("rigg's default Node.js is 24")).toBe("Rigg's default Node.js is 24");
+    // The product name is always written in lower case.
+    expect(capitalizeMessage("rigg's default Node.js is 24")).toBe("rigg's default Node.js is 24");
+    expect(capitalizeMessage('rigg is on your PATH')).toBe('rigg is on your PATH');
+    expect(capitalizeMessage('rigging is fine')).toBe('Rigging is fine');
   });
   it('leaves messages that start with a path, digit or capital alone', () => {
     expect(capitalizeMessage('C:\\Program Files\\nodejs\\node.exe runs instead')).toBe(
@@ -164,9 +169,9 @@ describe('fixParts (S5)', () => {
     });
   });
   it('treats anything else as a sentence', () => {
-    expect(fixParts('Open Set up rigg and confirm.')).toEqual({
+    expect(fixParts('Open Settings and press Add to PATH.')).toEqual({
       kind: 'sentence',
-      text: 'Open Set up rigg and confirm.',
+      text: 'Open Settings and press Add to PATH.',
     });
     expect(fixParts('Uninstall Node.js from Windows Settings.')).toEqual({
       kind: 'sentence',

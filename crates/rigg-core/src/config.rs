@@ -32,6 +32,25 @@ pub fn read_table(path: &Path) -> Result<toml::Table> {
     }
 }
 
+/// `[developer] enabled` (`docs/api/sandbox.md`). A missing file, table or key is `false`;
+/// anything that is not a boolean, and a file that cannot be read, is an error.
+pub fn developer_enabled(path: &Path) -> Result<bool> {
+    let table = read_table(path)?;
+    let wrong = |message: &str| Error::Config {
+        path: path.to_path_buf(),
+        message: message.to_string(),
+    };
+    match table.get("developer") {
+        None => Ok(false),
+        Some(toml::Value::Table(developer)) => match developer.get("enabled") {
+            None => Ok(false),
+            Some(toml::Value::Boolean(enabled)) => Ok(*enabled),
+            Some(_) => Err(wrong("`developer.enabled` must be true or false")),
+        },
+        Some(_) => Err(wrong("`developer` must be a table")),
+    }
+}
+
 /// Write the table atomically (temp file + rename), creating parent directories.
 pub fn write_table(path: &Path, table: &toml::Table) -> Result<()> {
     if let Some(dir) = path.parent() {

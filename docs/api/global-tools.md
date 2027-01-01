@@ -123,7 +123,7 @@ pnpm and yarn are `standalone` by default. If the scan finds them inside the npm
 
 ## v3 (M2.6): npm globals per Node version
 
-**Decided 2026-12-11 by the user: npm globals live per rigg Node version** (as SPEC §5 says). Each rigg-managed Node version is its own npm global prefix. Globals outside rigg (npm's shared `%APPDATA%\npm`, the installer Node's) are never modified; they can be installed into a rigg version ("copy").
+**Decided 2026-12-11 by the user: npm globals live per rigg Node version** (as SPEC §5 says). Each rigg-managed Node version is its own npm global prefix. Globals outside rigg (npm's shared `%APPDATA%\npm`, the installer Node's) are never modified, except by the move window after the tools came along ([move.md](move.md)); they can be installed into a rigg version ("copy").
 
 ### Layout
 - npm global prefix of rigg Node `<v>` = `<home>\versions\node\<v>` (the folder that already holds `node.exe` and `node_modules\npm`). Packages: `<v>\node_modules\<pkg>` (scoped: `node_modules\@scope\<pkg>`); npm's own wrappers `<v>\<bin>.cmd` stay as npm writes them.
@@ -132,7 +132,7 @@ pnpm and yarn are `standalone` by default. If the scan finds them inside the npm
   { "bins": { "ng": { "package": "@angular/cli", "target": "node_modules\\@angular\\cli\\bin\\ng.js", "kind": "node" } } }
   ```
   `kind` is `"exe"` when `target` ends in `.exe` (case-insensitive), else `"node"` (run with that version's `node.exe`).
-- Bin shims: `<shims>\<bin>.exe`, a copy of `rigg-shim.exe` (same mechanism as node/npm/npx), for the union of bins of all installed rigg Node versions. `<shims>\rigg-bins.json` lists the bin shims rigg created (`{ "bins": ["ng", "tsc"] }`); only names in that list are ever removed.
+- Bin shims (`<shims>` is `<home>\bin`): `<shims>\<bin>.exe`, a copy of `rigg-shim.exe` (same mechanism as node/npm/npx), for the union of bins of all installed rigg Node versions. `<shims>\rigg-bins.json` lists the bin shims rigg created (`{ "bins": ["ng", "tsc"] }`); only names in that list are ever removed.
 
 ### Building the bin index (`rigg_core::globals`, pure + filesystem, no process)
 - Read every top-level package in `<v>\node_modules` (and one level under each `@scope`): its `package.json` `name`, `version`, `bin`. `bin` as a string means one bin named after the package (scope removed); as an object, one bin per key.

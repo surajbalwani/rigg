@@ -3,6 +3,7 @@ import { SetupCallError, asSetupError, type SetupError } from '../../api/setup';
 import Modal, { BUTTON, DANGER } from '../../components/Modal';
 import { useSetup } from '../../state/setup';
 import PathChange from './PathChange';
+import { APP_NAME } from '../../brand';
 
 /** Previews the user PATH without the shims folder and removes it on confirm. Reloads the preview when it went stale. */
 export default function UndoDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -32,8 +33,8 @@ export default function UndoDialog({ onClose, onDone }: { onClose: () => void; o
     <Modal title="Undo setup?" onRequestClose={() => !busy && onClose()} width={640}>
       <div className="flex flex-col gap-4">
         <p className="text-[13px] leading-relaxed text-[#a9b5b0]">
-          This removes rigg's shims folder from your user PATH. The shim files and your installed versions stay, so you
-          can set up again any time.
+          This removes {APP_NAME} from your PATH. Its files and your installed versions stay, but {APP_NAME} can&apos;t
+          install or change anything until you add it again.
         </p>
         {stale && (
           <div role="alert" className="rounded-xl border border-update/30 bg-update/[0.06] px-4 py-3 text-[13px]">

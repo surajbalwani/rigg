@@ -132,8 +132,11 @@ test('tests that clear a child process environment keep LLVM_PROFILE_FILE', () =
   // `cargo llvm-cov` points LLVM_PROFILE_FILE at target\llvm-cov-target. A spawned instrumented
   // binary without it falls back to ./default_<hash>_<pid>.profraw in its working directory,
   // which left hundreds of MB of stray files in crates\rigg-cli.
+  // In src only the tests count: what rigg itself starts that way (npm) is never instrumented.
+  const testCode = (f) =>
+    /[\\/]src[\\/]/.test(f) && !/[\\/]tests\.rs$/.test(f) ? readRoot(f).split('#[cfg(test)]').slice(1).join('') : readRoot(f);
   const offenders = ['crates', join('app', 'src-tauri', 'src')]
     .flatMap(rustFiles)
-    .filter((f) => /\.env_clear\(\)/.test(readRoot(f)) && !readRoot(f).includes('LLVM_PROFILE_FILE'));
+    .filter((f) => /\.env_clear\(\)/.test(testCode(f)) && !testCode(f).includes('LLVM_PROFILE_FILE'));
   assert.deepEqual(offenders, [], 'these files clear the environment but do not pass LLVM_PROFILE_FILE on');
 });

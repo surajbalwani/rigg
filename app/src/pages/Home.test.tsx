@@ -2,17 +2,11 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureToolchains } from '../api/fixtures/toolchains';
-import {
-  TODAY,
-  ctx,
-  makeIssue,
-  makePin,
-  makeReport,
-  makeToolchain,
-  makeVersion,
-  ready,
-  renderWithToolchains,
-} from '../test/toolchains';
+import { TODAY, ctx, makeIssue, makePin, makeReport, ready, renderWithToolchains } from '../test/toolchains';
+import { FakeMove, resetFakeMove } from '../api/fixtures/move';
+import { FakeSetup, resetFakeSetup } from '../api/fixtures/setup';
+import { MoveProvider } from '../state/move';
+import { SetupProvider } from '../state/setup';
 import Home from './Home';
 import { DISMISSED_KEY, DISMISSED_NEEDED_KEY } from './toolchains/model';
 
@@ -29,7 +23,7 @@ const cards = () => within(screen.getByRole('list', { name: 'Toolchains' })).get
 describe('Home with the fixture', () => {
   it('has the page heading', () => {
     home();
-    expect(screen.getByRole('heading', { level: 1, name: 'Your toolchains' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Your tools' })).toBeInTheDocument();
   });
 
   it('shows a card for each present toolchain, ordered by project pins then name', () => {
@@ -95,21 +89,74 @@ describe('Home with the fixture', () => {
   });
 });
 
-describe('Add toolchain and Rescan', () => {
-  it('Add toolchain opens a dialog listing only absent toolchains; closing returns focus', async () => {
+const tab = (name: string) => screen.getByRole('tab', { name });
+const group = (name: string) => screen.getByRole('region', { name });
+const row = (name: string) => screen.getByText(name, { selector: 'p' }).closest('li')!;
+
+describe('Installed and Browse', () => {
+  it('opens on Installed, and the tabs switch with a click or the arrow keys', async () => {
     const user = userEvent.setup();
     home();
-    const add = screen.getByRole('button', { name: 'Add toolchain' });
-    await user.click(add);
-    const dialog = screen.getByRole('dialog', { name: 'Add a toolchain' });
-    expect(
-      within(dialog)
+    expect(tab('Installed')).toHaveAttribute('aria-selected', 'true');
+    await user.click(tab('Browse'));
+    expect(tab('Browse')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('list', { name: 'Toolchains' })).not.toBeInTheDocument();
+    await user.keyboard('{ArrowLeft}');
+    expect(tab('Installed')).toHaveFocus();
+    expect(cards()).toHaveLength(4);
+    await user.keyboard('{ArrowLeft}');
+    expect(tab('Browse')).toHaveFocus();
+  });
+
+  it('lists every toolchain once: what the app installs first, then the rest', () => {
+    home(ready(makeReport()), { browse: true });
+    const names = (name: string) =>
+      within(group(name))
         .getAllByRole('listitem')
-        .map((li) => li.textContent?.replace(/Install$/, '')),
-    ).toEqual(['Java', 'Go', 'Bun', 'Deno']);
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(add).toHaveFocus();
+        .map((li) => li.querySelector('p')!.textContent);
+    expect(names('Install with rigg')).toEqual(['Node.js']);
+    expect(names('Install it yourself for now')).toEqual(['.NET SDK', 'Python', 'Java', 'Go', 'Rust', 'Bun', 'Deno']);
+  });
+
+  it('Install opens the install dialog', async () => {
+    home(ready(makeReport()), { browse: true });
+    await userEvent.setup().click(within(row('Node.js')).getByRole('button', { name: 'Install Node.js' }));
+    expect(screen.getByRole('dialog', { name: 'Install Node.js' })).toBeInTheDocument();
+  });
+
+  it('what is already here says so instead of how to install it; Node.js can still get another version', () => {
+    home(ready(makeReport({ node: {}, python: {} })), { browse: true });
+    expect(row('Python')).toHaveTextContent('Installed');
+    expect(within(row('Python')).queryByRole('button')).not.toBeInTheDocument();
+    expect(row('Node.js')).toHaveTextContent('Installed');
+    expect(within(row('Node.js')).getByRole('button')).toBeInTheDocument();
+  });
+
+  it('How to install opens the steps in the row, one row at a time', async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    home(ready(makeReport()), { browse: true });
+    const how = within(row('Go')).getByRole('button', { name: 'How to install Go' });
+    expect(how).toHaveAttribute('aria-expanded', 'false');
+    await user.click(how);
+    expect(how).toHaveAttribute('aria-expanded', 'true');
+    expect(row('Go')).toHaveTextContent('winget install --id GoLang.Go -e');
+    await user.click(within(row('Go')).getByRole('button', { name: 'Open the download page' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    await user.click(within(row('Rust')).getByRole('button', { name: 'How to install Rust' }));
+    expect(how).toHaveAttribute('aria-expanded', 'false');
+    await user.click(within(row('Rust')).getByRole('button', { name: 'How to install Rust' }));
+    expect(screen.queryByText(/^winget/)).not.toBeInTheDocument();
+  });
+
+  it('a download page that does not open says why', async () => {
+    vi.spyOn(window, 'open').mockImplementation(() => {
+      throw new Error('no browser');
+    });
+    const user = userEvent.setup();
+    home(ready(makeReport()), { browse: 'go' });
+    await user.click(screen.getByRole('button', { name: 'Open the download page' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('no browser');
   });
 
   it('Rescan calls rescan', async () => {
@@ -273,6 +320,40 @@ describe('Needs attention', () => {
   });
 });
 
+describe('the alert above the tabs', () => {
+  const SHADOWED = 'Another Node.js wins';
+  const show = (setup: FakeSetup, move: FakeMove) => {
+    resetFakeSetup(setup);
+    resetFakeMove(move);
+    const report = makeReport({ node: {} });
+    const issue = makeIssue({ id: 'node.shadows-rigg', toolchain: 'node', severity: 'warn', title: SHADOWED });
+    report.toolchains.find((t) => t.id === 'node')!.issues = [issue];
+    renderWithToolchains(
+      <SetupProvider>
+        <MoveProvider>
+          <Home onOpenToolchain={() => {}} now={TODAY} />
+        </MoveProvider>
+      </SetupProvider>,
+      ready(report),
+    );
+  };
+
+  it('is not repeated under Needs attention, also after it was dismissed', async () => {
+    const move = new FakeMove('installer', 0);
+    move.riggHas('24.22.3');
+    show(new FakeSetup({ scale: 0, ready: true }), move);
+    await screen.findByRole('button', { name: 'Fix it' });
+    expect(screen.queryByText(SHADOWED)).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(SHADOWED)).not.toBeInTheDocument();
+  });
+
+  it('that cannot offer a fix leaves the row under Needs attention', () => {
+    show(new FakeSetup({ scale: 0, ready: true }), new FakeMove('none', 0));
+    expect(screen.getByText(SHADOWED)).toBeInTheDocument();
+  });
+});
+
 describe('Needed by your projects', () => {
   const panel = () => screen.getByRole('region', { name: 'Needs attention' });
   const note = () => within(panel()).getByRole('group', { name: 'Needed by your projects' });
@@ -292,14 +373,11 @@ describe('Needed by your projects', () => {
     expect(panel().querySelector('h2')!.parentElement!.nextElementSibling).toBe(note());
   });
 
-  it('offers a disabled Add Bun with an honest tooltip that names no milestone', async () => {
+  it('How to install leads to that row in Browse, already open', async () => {
     home();
-    const add = within(note()).getByRole('button', { name: /Add Bun/ });
-    expect(add).toHaveAttribute('aria-disabled', 'true');
-    expect(add).toHaveAttribute('title', "rigg can't install Bun yet. Node.js is the first toolchain it manages.");
-    expect(add).toHaveAccessibleName("Add Bun. rigg can't install Bun yet. Node.js is the first toolchain it manages.");
-    await userEvent.setup().click(add);
-    expect(note()).toBeInTheDocument();
+    await userEvent.setup().click(within(note()).getByRole('button', { name: 'How to install Bun' }));
+    expect(tab('Browse')).toHaveAttribute('aria-selected', 'true');
+    expect(row('Bun')).toHaveTextContent('winget install --id Oven-sh.Bun -e');
   });
 
   it('never renders a Bun card', () => {
@@ -416,7 +494,6 @@ describe('states', () => {
     home(ctx({ status: 'loading' }));
     expect(screen.getByRole('status', { name: 'Scanning your toolchains' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Toolchains' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add toolchain' })).toBeDisabled();
   });
 
   it('shows the error with a working Retry', async () => {
@@ -428,29 +505,13 @@ describe('states', () => {
     expect(screen.queryByRole('list', { name: 'Toolchains' })).not.toBeInTheDocument();
   });
 
-  it('shows the empty state when no toolchain is present, with an Add that opens the dialog', async () => {
-    const user = userEvent.setup();
+  it('with nothing installed it says so, and Browse tools opens Browse', async () => {
     home(ready(makeReport()));
-    expect(screen.getByRole('heading', { name: 'No toolchains found yet' })).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Toolchains' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "It's quiet in here" })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Needs attention' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '+ Add toolchain' }));
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getAllByRole('listitem')).toHaveLength(8);
-  });
-
-  it('a report where every toolchain is present has nothing in the Add dialog', async () => {
-    const user = userEvent.setup();
-    const all = Object.fromEntries(
-      (['node', 'dotnet', 'python', 'java', 'go', 'rust', 'bun', 'deno'] as const).map((id) => [
-        id,
-        makeToolchain(id, { active: makeVersion() }),
-      ]),
-    );
-    home(ready(makeReport(all)));
-    expect(cards()).toHaveLength(8);
-    await user.click(screen.getByRole('button', { name: 'Add toolchain' }));
-    expect(screen.getByText(/already shows every toolchain/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Browse tools' }));
+    expect(tab('Browse')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Browse')).toHaveFocus();
   });
 });
 

@@ -9,10 +9,14 @@ import type {
   ToolchainId,
 } from '../../api/toolchains';
 import { currentSpan, formatMonthYear, lifeFraction, lineForVersion, phaseAt } from './timeline';
+import { APP_NAME } from '../../brand';
 
 /** Why a disabled action is disabled: plain and honest, no roadmap talk. */
 export const notYet = (name: string): string =>
-  `rigg can't install ${name} yet. Node.js is the first toolchain it manages.`;
+  `${APP_NAME} can't install ${name} yet. Node.js is the first toolchain it manages.`;
+
+/** What the app can install and manage itself. */
+export const canInstall = (id: ToolchainId): boolean => id === 'node';
 
 /** The one place "what is present" is decided. Absent toolchains never reach a main screen. */
 export const isPresent = (t: Toolchain): boolean => t.management !== 'absent';
@@ -51,7 +55,7 @@ export const PHASE_TONE: Record<Phase, Tone> = {
 };
 
 export const SOURCE_LABEL: Record<InstallSource, string> = {
-  rigg: 'rigg',
+  rigg: APP_NAME,
   'node-installer': 'Node.js installer',
   'nvm-windows': 'nvm-windows',
   fnm: 'fnm',
@@ -72,7 +76,7 @@ export const SOURCE_LABEL: Record<InstallSource, string> = {
 };
 
 export const MANAGEMENT_LABEL: Record<Exclude<Management, 'absent'>, string> = {
-  managed: 'Managed by rigg',
+  managed: `Managed by ${APP_NAME}`,
   detected: 'Detected · read-only',
   delegated: 'Managed by another tool',
 };

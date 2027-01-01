@@ -14,13 +14,15 @@ fn action_word(a: ShimPlanAction, dry_run: bool) -> &'static str {
         (ShimPlanAction::Create, false) => "created",
         (ShimPlanAction::Update, true) => "would update",
         (ShimPlanAction::Update, false) => "updated",
+        (ShimPlanAction::Remove, true) => "would remove",
+        (ShimPlanAction::Remove, false) => "removed",
         (ShimPlanAction::UpToDate, _) => "up to date",
     }
 }
 
 /// The text `rigg setup` prints for `before` (the preview taken before any change).
 fn render_setup(before: &SetupStatus, dry_run: bool) -> Vec<String> {
-    let mut lines = vec![format!("Shims directory: {}", before.shims_dir)];
+    let mut lines = vec![format!("Folder: {}", before.shims_dir)];
     for s in &before.shims {
         lines.push(format!(
             "  {:<10} {}",
@@ -30,10 +32,10 @@ fn render_setup(before: &SetupStatus, dry_run: bool) -> Vec<String> {
     }
     let p = &before.user_path;
     if p.proposed == p.current {
-        lines.push("User PATH already starts with the shims directory.".into());
+        lines.push("rigg is already first on your PATH.".into());
     } else {
         lines.push(format!(
-            "{} user PATH (HKCU\\Environment\\Path):",
+            "{} your PATH (HKCU\\Environment\\Path):",
             if dry_run { "Would change" } else { "Changed" }
         ));
         lines.push(format!("  old: {}", p.current));
@@ -49,13 +51,13 @@ fn render_setup(before: &SetupStatus, dry_run: bool) -> Vec<String> {
 
 /// The text `rigg setup --undo` prints for `before`.
 fn render_undo(before: &SetupStatus, dry_run: bool) -> Vec<String> {
-    let mut lines = vec![format!("Shims directory: {}", before.shims_dir)];
+    let mut lines = vec![format!("Folder: {}", before.shims_dir)];
     let p = &before.user_path;
     if p.after_undo == p.current {
-        lines.push("The shims directory is not on the user PATH. Nothing to undo.".into());
+        lines.push("rigg isn't on your PATH. Nothing to undo.".into());
     } else {
         lines.push(format!(
-            "{} the shims directory from the user PATH (HKCU\\Environment\\Path):",
+            "{} rigg from your PATH (HKCU\\Environment\\Path):",
             if dry_run { "Would remove" } else { "Removed" }
         ));
         lines.push(format!("  old: {}", p.current));
@@ -64,7 +66,7 @@ fn render_undo(before: &SetupStatus, dry_run: bool) -> Vec<String> {
     lines.push(if dry_run {
         "Dry run: nothing was changed.".into()
     } else {
-        "Shim files and installed versions were left alone. Open a new terminal for the PATH change to take effect.".into()
+        "rigg's files and installed versions were left alone. Open a new terminal for the PATH change to take effect.".into()
     });
     lines
 }
@@ -142,11 +144,14 @@ mod tests {
     fn status_for(user: &str, with_shims_on_path: bool) -> (tempfile::TempDir, SetupStatus) {
         let t = tempfile::tempdir().unwrap();
         let home = t.path().join("home");
-        std::fs::create_dir_all(&home).unwrap();
+        // rigg only makes `node`, `npm` and `npx` once it has a Node version.
+        let node = home.join("versions").join("node").join("22.0.0");
+        std::fs::create_dir_all(&node).unwrap();
+        std::fs::write(node.join("node.exe"), b"fake node").unwrap();
         let src = t.path().join(shims::SHIM_SOURCE_NAME);
         std::fs::write(&src, b"shim").unwrap();
         let user = if with_shims_on_path {
-            format!("{};{user}", home.join("shims").display())
+            format!("{};{user}", home.join("bin").display())
         } else {
             user.to_string()
         };
@@ -173,21 +178,23 @@ mod tests {
         assert_eq!(action_word(ShimPlanAction::Update, false), "updated");
         assert_eq!(action_word(ShimPlanAction::UpToDate, true), "up to date");
         assert_eq!(action_word(ShimPlanAction::UpToDate, false), "up to date");
+        assert_eq!(action_word(ShimPlanAction::Remove, true), "would remove");
+        assert_eq!(action_word(ShimPlanAction::Remove, false), "removed");
     }
 
     #[test]
     fn setup_text_dry_run_and_real() {
         let (_t, s) = status_for(r"C:\a", false);
         let dry = render_setup(&s, true);
-        assert_eq!(dry[0], format!("Shims directory: {}", s.shims_dir));
+        assert_eq!(dry[0], format!("Folder: {}", s.shims_dir));
         assert_eq!(dry[1], "  node.exe   would create");
-        assert_eq!(dry[4], "Would change user PATH (HKCU\\Environment\\Path):");
+        assert_eq!(dry[4], "Would change your PATH (HKCU\\Environment\\Path):");
         assert_eq!(dry[5], r"  old: C:\a");
         assert_eq!(dry[6], format!(r"  new: {};C:\a", s.shims_dir));
         assert_eq!(dry[7], "Dry run: nothing was changed.");
         let real = render_setup(&s, false);
         assert_eq!(real[1], "  node.exe   created");
-        assert!(real[4].starts_with("Changed user PATH"));
+        assert!(real[4].starts_with("Changed your PATH"));
         assert_eq!(
             real[7],
             "Open a new terminal for the PATH change to take effect."
@@ -198,7 +205,7 @@ mod tests {
     fn setup_text_when_the_path_is_already_right() {
         let (_t, s) = status_for(r"C:\a", true);
         let text = render_setup(&s, true);
-        assert!(text.contains(&"User PATH already starts with the shims directory.".to_string()));
+        assert!(text.contains(&"rigg is already first on your PATH.".to_string()));
         assert!(!text.iter().any(|l| l.contains("old: ")));
     }
 
@@ -208,20 +215,17 @@ mod tests {
         let dry = render_undo(&s, true);
         assert_eq!(
             dry[1],
-            "Would remove the shims directory from the user PATH (HKCU\\Environment\\Path):"
+            "Would remove rigg from your PATH (HKCU\\Environment\\Path):"
         );
         assert_eq!(dry[3], r"  new: C:\a");
         assert_eq!(dry[4], "Dry run: nothing was changed.");
         let real = render_undo(&s, false);
-        assert!(real[1].starts_with("Removed the shims directory"));
+        assert!(real[1].starts_with("Removed rigg from your PATH"));
         assert!(real[4].contains("left alone"));
 
         let (_t, s) = status_for(r"C:\a", false);
         let text = render_undo(&s, true);
-        assert_eq!(
-            text[1],
-            "The shims directory is not on the user PATH. Nothing to undo."
-        );
+        assert_eq!(text[1], "rigg isn't on your PATH. Nothing to undo.");
         assert_eq!(text.len(), 3);
     }
 

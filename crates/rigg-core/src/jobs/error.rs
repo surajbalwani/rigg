@@ -5,6 +5,7 @@ use crate::Error;
 use crate::adopt::AdoptError;
 use crate::globals::{GlobalError, NpmFailureKind};
 use crate::install;
+use crate::movein::MoveError;
 use crate::ops::OpError;
 
 const NETWORK_HINT: &str = "Check your internet connection and try again";
@@ -97,6 +98,45 @@ pub fn from_adopt(e: &AdoptError) -> JobError {
         AdoptError::Io(m) => err(ErrorCode::Io, m.clone(), None),
         AdoptError::Cancelled => err(ErrorCode::Cancelled, "Cancelled", None),
     }
+}
+
+pub fn from_move(e: &MoveError) -> JobError {
+    let error = match e {
+        MoveError::Stale => err(
+            ErrorCode::StalePreview,
+            "What is installed on this PC has changed since it was shown, so nothing was changed",
+            Some("Look at it again and confirm"),
+        ),
+        MoveError::Cancelled => err(ErrorCode::Cancelled, "Cancelled", None),
+        MoveError::Adopt(e) => from_adopt(e),
+        MoveError::Op(e) => from_op(e),
+        MoveError::Core(e) => from_core(e),
+        MoveError::Path(m) => err(ErrorCode::Io, m.clone(), None),
+    };
+    // ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL
+    let full = ["(os error 112)", "(os error 39)"];
+    if full.iter().any(|code| error.message.contains(code)) {
+        return err(
+            ErrorCode::Io,
+            "There is not enough free space on this disk",
+            Some("Free up some space and try again"),
+        );
+    }
+    match error.code {
+        ErrorCode::Network => JobError {
+            message: "Node.js could not be downloaded".to_string(),
+            ..error
+        },
+        _ => error,
+    }
+}
+
+pub fn no_machine() -> JobError {
+    err(
+        ErrorCode::Unsupported,
+        "Moving installs is not available here",
+        None,
+    )
 }
 
 pub fn from_global(e: &GlobalError) -> JobError {

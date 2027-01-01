@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import type { Issue, Toolchain, ToolchainId, ToolchainsReport } from '../api/toolchains';
-import AddToolchainDialog from '../components/AddToolchainDialog';
-import { ADD_BUTTON_CLASS, Bone, ErrorPanel, NoToolchains } from '../components/ScanStates';
+import { Bone, ErrorPanel, NoToolchains } from '../components/ScanStates';
 import ToolchainLogo, { ToolchainGlyph } from '../components/ToolchainLogo';
 import { TONE_BG, TONE_TEXT } from '../components/tone';
 import { useToolchains } from '../state/toolchains';
@@ -9,13 +8,13 @@ import {
   SEVERITY_LABEL,
   activeVersionText,
   attentionIssues,
+  canInstall,
   homeOrder,
   installedCount,
   lifecycleSummary,
   loadDismissedIssues,
   loadDismissedNeeded,
   neededNotes,
-  notYet,
   neededText,
   pinTitle,
   managementLabel,
@@ -27,67 +26,110 @@ import {
   saveDismissedNeeded,
   sourceLine,
 } from './toolchains/model';
+import { APP_NAME } from '../brand';
+import Alerts from './home/Alerts';
+import Browse from './home/Browse';
+import { useConflict } from './home/useConflict';
 
 const SEVERITY_DOT = { error: 'bg-danger', warn: 'bg-update', info: 'bg-outside' } as const;
 
 export default function Home({
   onOpenToolchain,
   onOpenDoctor,
+  onFix = () => {},
+  browse = false,
   now,
 }: {
   onOpenToolchain: (id: ToolchainId) => void;
   onOpenDoctor?: () => void;
+  /** Opens the window that moves the Node.js from outside into the app. */
+  onFix?: () => void;
+  /** Opens on Browse; a toolchain's id also opens how to install it. */
+  browse?: boolean | ToolchainId;
   /** "Today" in UTC ms; defaults to the current time. Tests pin it. */
   now?: number;
 }) {
   const { state, scanning, rescan } = useToolchains();
-  const [adding, setAdding] = useState(false);
-  const report = state.status === 'ready' ? state.report : null;
+  const [tab, setTab] = useState<Tab>(browse ? 'browse' : 'installed');
+  const [row, setRow] = useState(typeof browse === 'string' ? browse : null);
+  const tabs = useRef<Record<Tab, HTMLButtonElement | null>>({ installed: null, browse: null });
+  const panelId = useId();
+  /** Focus goes along, since what was pressed may be gone. */
+  const open = (next: Tab, toolchain: ToolchainId | null = null) => {
+    setTab(next);
+    setRow(toolchain);
+    tabs.current[next]?.focus();
+  };
+  // eslint-disable-next-line react-hooks/purity -- `now` is injected by tests; the app reads the clock at render on purpose
+  const today = now ?? Date.now();
 
   return (
     <div className="flex flex-col gap-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-muted">Home</p>
-          <h1 className="mt-2 text-[30px] font-semibold leading-tight tracking-tight">Your toolchains</h1>
-          <p className="mt-2 max-w-[640px] leading-relaxed text-[#94a29c]">
-            Every runtime on this PC, which version each project gets, and what needs attention.
-          </p>
+          <h1 className="mt-2 text-[30px] font-semibold leading-tight tracking-tight">Your tools</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            disabled={!report}
-            className={`${ADD_BUTTON_CLASS} disabled:cursor-default disabled:opacity-60`}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-            Add toolchain
-          </button>
-          <RescanButton scanning={scanning} onClick={rescan} />
-        </div>
+        <RescanButton scanning={scanning} onClick={rescan} />
       </div>
+
+      <Alerts onFix={onFix} />
 
       {state.status === 'error' ? (
         <ErrorPanel title="Couldn't scan your toolchains" message={state.message} onRetry={rescan} />
-      ) : state.status === 'loading' ? (
-        <HomeSkeleton />
       ) : (
-        <HomeBody
-          report={state.report}
-          // eslint-disable-next-line react-hooks/purity -- `now` is injected by tests; the app reads the clock at render on purpose
-          now={now ?? Date.now()}
-          onOpenToolchain={onOpenToolchain}
-          onOpenDoctor={onOpenDoctor}
-          onAdd={() => setAdding(true)}
-        />
+        <>
+          <div role="tablist" aria-label="Your tools" className="flex gap-1">
+            {TABS.map(({ id, label }) => (
+              <button
+                key={id}
+                ref={(el) => void (tabs.current[id] = el)}
+                type="button"
+                role="tab"
+                id={`${panelId}-${id}`}
+                aria-selected={tab === id}
+                aria-controls={panelId}
+                tabIndex={tab === id ? 0 : -1}
+                onClick={() => open(id)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                  e.preventDefault();
+                  open(id === 'installed' ? 'browse' : 'installed'); // there are two, so both arrows lead to the other
+                }}
+                className={`h-9 rounded-control px-4 text-[14px] font-medium transition-colors ${
+                  tab === id ? 'bg-selected text-fg' : 'text-muted hover:text-fg'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${tab}`} className="flex flex-col gap-7">
+            {state.status === 'loading' ? (
+              <HomeSkeleton />
+            ) : tab === 'browse' ? (
+              <Browse toolchains={state.report.toolchains} initial={row} now={today} />
+            ) : (
+              <Installed
+                report={state.report}
+                now={today}
+                onOpenToolchain={onOpenToolchain}
+                onOpenDoctor={onOpenDoctor}
+                onBrowse={(id) => open('browse', id)}
+              />
+            )}
+          </div>
+        </>
       )}
-      {adding && report && <AddToolchainDialog toolchains={report.toolchains} onClose={() => setAdding(false)} />}
     </div>
   );
 }
+
+type Tab = 'installed' | 'browse';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'installed', label: 'Installed' },
+  { id: 'browse', label: 'Browse' },
+];
 
 export function RescanButton({ scanning, onClick }: { scanning: boolean; onClick: () => void }) {
   return (
@@ -129,31 +171,21 @@ function HomeSkeleton() {
   );
 }
 
-function HomeBody({
+function Installed({
   report,
   now,
   onOpenToolchain,
   onOpenDoctor,
-  onAdd,
+  onBrowse,
 }: {
   report: ToolchainsReport;
   now: number;
   onOpenToolchain: (id: ToolchainId) => void;
   onOpenDoctor?: () => void;
-  onAdd: () => void;
+  onBrowse: (id?: ToolchainId) => void;
 }) {
   const cards = useMemo(() => homeOrder(report.toolchains), [report]);
-  if (presentToolchains(report.toolchains).length === 0) {
-    return (
-      <NoToolchains
-        action={
-          <button type="button" onClick={onAdd} className={ADD_BUTTON_CLASS}>
-            + Add toolchain
-          </button>
-        }
-      />
-    );
-  }
+  if (presentToolchains(report.toolchains).length === 0) return <NoToolchains onBrowse={() => onBrowse()} />;
   return (
     <>
       <ul
@@ -167,7 +199,7 @@ function HomeBody({
         ))}
       </ul>
       <div className="flex flex-wrap items-start gap-6">
-        <NeedsAttention toolchains={report.toolchains} onOpenDoctor={onOpenDoctor} />
+        <NeedsAttention toolchains={report.toolchains} onOpenDoctor={onOpenDoctor} onBrowse={onBrowse} />
         <ProjectsPanel toolchains={report.toolchains} />
       </div>
     </>
@@ -212,9 +244,21 @@ function ToolchainCard({ toolchain: t, now, onOpen }: { toolchain: Toolchain; no
   );
 }
 
-function NeedsAttention({ toolchains, onOpenDoctor }: { toolchains: Toolchain[]; onOpenDoctor?: () => void }) {
+function NeedsAttention({
+  toolchains,
+  onOpenDoctor,
+  onBrowse,
+}: {
+  toolchains: Toolchain[];
+  onOpenDoctor?: () => void;
+  onBrowse: (id: ToolchainId) => void;
+}) {
   const [dismissed, setDismissed] = useState<Set<string>>(loadDismissedIssues);
-  const all = useMemo(() => attentionIssues(toolchains), [toolchains]);
+  const conflict = useConflict() !== null; // the alert above says it already, or was dismissed
+  const all = useMemo(
+    () => attentionIssues(toolchains).filter((i) => !(conflict && i.id === 'node.shadows-rigg')),
+    [toolchains, conflict],
+  );
   const shown = all.filter((i) => !dismissed.has(i.id));
 
   const [dismissedNeeded, setDismissedNeeded] = useState<Set<string>>(loadDismissedNeeded);
@@ -279,13 +323,10 @@ function NeedsAttention({ toolchains, onOpenDoctor }: { toolchains: Toolchain[];
               <p className="min-w-0 flex-1 text-[13px] leading-snug text-[#c9d3cf]">{neededText(n)}</p>
               <button
                 type="button"
-                aria-disabled="true"
-                title={notYet(n.toolchain.name)}
-                aria-label={`Add ${n.toolchain.name}. ${notYet(n.toolchain.name)}`}
-                onClick={(e) => e.preventDefault()}
-                className="h-[34px] cursor-not-allowed whitespace-nowrap rounded-[9px] border border-[#3a4642] bg-[#141a18] px-3 text-[13px] font-semibold opacity-50"
+                onClick={() => onBrowse(n.toolchain.id)}
+                className="h-[34px] whitespace-nowrap rounded-[9px] border border-[#3a4642] bg-[#141a18] px-3 text-[13px] font-semibold transition hover:brightness-125"
               >
-                Add {n.toolchain.name}
+                {canInstall(n.toolchain.id) ? 'Install' : 'How to install'} {n.toolchain.name}
               </button>
               <button
                 type="button"
@@ -344,7 +385,7 @@ function ProjectsPanel({ toolchains }: { toolchains: Toolchain[] }) {
       </div>
       {rows.length === 0 ? (
         <p className="px-5 py-6 text-[13px] text-muted">
-          No project pins yet. Folders with .nvmrc, global.json or .python-version will list here once rigg scans
+          No project pins yet. Folders with .nvmrc, global.json or .python-version will list here once {APP_NAME} scans
           projects.
         </p>
       ) : (

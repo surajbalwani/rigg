@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { PRIMARY } from './Modal';
 
 /** Shared look for the states every scan-backed page has: failed, and nothing found. */
 export function ErrorPanel({ title, message, onRetry }: { title: string; message: string; onRetry: () => void }) {
@@ -22,17 +22,14 @@ export function ErrorPanel({ title, message, onRetry }: { title: string; message
   );
 }
 
-export function NoToolchains({ action }: { action: ReactNode }) {
+export function NoToolchains({ onBrowse }: { onBrowse: () => void }) {
   return (
-    <section
-      aria-label="No toolchains"
-      className="flex flex-col items-center gap-4 rounded-card border border-dashed border-line-3 bg-surface px-6 py-16 text-center"
-    >
-      <h2 className="text-[18px] font-semibold tracking-tight">No toolchains found yet</h2>
-      <p className="max-w-[420px] text-[13px] leading-relaxed text-muted">
-        rigg shows the runtimes it finds on this PC. Add one whenever you like, or rescan after installing something.
-      </p>
-      {action}
+    <section aria-label="No tools" className="flex flex-col items-center px-6 py-20 text-center">
+      <h2 className="text-[18px] font-semibold tracking-tight">It&apos;s quiet in here</h2>
+      <p className="mb-5 mt-1.5 text-[14px] text-muted">Tools you install will show up here.</p>
+      <button type="button" onClick={onBrowse} className={PRIMARY}>
+        Browse tools
+      </button>
     </section>
   );
 }
@@ -40,6 +37,3 @@ export function NoToolchains({ action }: { action: ReactNode }) {
 export const Bone = ({ className }: { className: string }) => (
   <div className={`rounded bg-raised motion-safe:animate-pulse ${className}`} />
 );
-
-export const ADD_BUTTON_CLASS =
-  'inline-flex h-10 items-center gap-2 rounded-control border border-[#2a3430] bg-transparent px-4 text-[14px] font-medium text-[#c9d3cf] transition hover:text-fg hover:brightness-125';

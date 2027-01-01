@@ -3885,7 +3885,7 @@ dependencies = [
 
 [[package]]
 name = "rigg-app"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rigg-core",
  "serde",
@@ -3897,7 +3897,7 @@ dependencies = [
 
 [[package]]
 name = "rigg-bench"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rigg-core",
  "serde_json",
@@ -3906,7 +3906,7 @@ dependencies = [
 
 [[package]]
 name = "rigg-cli"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3920,7 +3920,7 @@ dependencies = [
 
 [[package]]
 name = "rigg-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "dirs",
  "pgp",
@@ -3938,7 +3938,7 @@ dependencies = [
 
 [[package]]
 name = "rigg-shim"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "rigg-core",
  "tempfile",

@@ -336,8 +336,8 @@ mod tests {
         assert_eq!(e.program_files_dir(), PathBuf::from(r"D:\PF"));
         assert_eq!(e.java_home.as_deref(), Some(r"C:\jdk"));
         assert_eq!(
-            e.rigg_path("shims"),
-            Some(PathBuf::from(r"C:\Users\me\AppData\Local\rigg").join("shims"))
+            e.rigg_path("bin"),
+            Some(PathBuf::from(r"C:\Users\me\AppData\Local\rigg").join("bin"))
         );
         let h = FakeHost::new().with_env("RIGG_HOME", r"E:\r");
         assert_eq!(Env::load(&h).rigg_home.as_deref(), Some(r"E:\r"));
@@ -440,14 +440,14 @@ mod tests {
             Path::new(r"C:\rigg\versions\node\24.1.0\node.exe"),
             InstallSource::Rigg,
         )];
-        let h = FakeHost::new().out(r"C:\rigg\shims\node.exe", &["-v"], "24.1.0");
+        let h = FakeHost::new().out(r"C:\rigg\bin\node.exe", &["-v"], "24.1.0");
         let g = gather(
             &h,
             &Env::default(),
             ToolchainId::Node,
             &|_| InstallKind::Runtime,
             base,
-            vec![cand(r"C:\rigg\shims\node.exe", true, true)],
+            vec![cand(r"C:\rigg\bin\node.exe", true, true)],
             &["-v"],
             &parse,
         );

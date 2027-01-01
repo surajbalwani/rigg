@@ -1,6 +1,7 @@
 //! Data types of the actions API (`docs/api/actions.md`): requests, summaries, events and the
 //! [`EventSink`] the queue reports to.
 
+use crate::movein::{Left, MoveMode, MoveStep};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
@@ -53,6 +54,13 @@ pub enum JobRequest {
         node_version: String,
         package: String,
     },
+    /// Move the installs rigg did not make into rigg (`docs/api/move.md`).
+    Move {
+        toolchain: String,
+        mode: MoveMode,
+        /// The id of the scan the user saw.
+        scan: String,
+    },
 }
 
 impl JobRequest {
@@ -65,7 +73,8 @@ impl JobRequest {
             | JobRequest::Adopt { toolchain, .. }
             | JobRequest::GlobalInstall { toolchain, .. }
             | JobRequest::GlobalUpdate { toolchain, .. }
-            | JobRequest::GlobalUninstall { toolchain, .. } => toolchain,
+            | JobRequest::GlobalUninstall { toolchain, .. }
+            | JobRequest::Move { toolchain, .. } => toolchain,
         }
     }
 }
@@ -138,6 +147,14 @@ pub enum JobResult {
         package: String,
         removed_bins: Vec<String>,
     },
+    Move {
+        mode: MoveMode,
+        /// Now in rigg because of this job.
+        versions: Vec<String>,
+        tools: Vec<String>,
+        /// Empty: done.
+        left: Vec<Left>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,6 +173,8 @@ pub enum ErrorCode {
     Busy,
     InvalidSpec,
     InvalidPath,
+    /// What the user saw is not what is there now.
+    StalePreview,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,6 +260,17 @@ pub enum JobEvent {
         level: LogLevel,
         message: String,
     },
+    /// Before each step of a `move`.
+    Step {
+        job_id: JobId,
+        step: MoveStep,
+        /// What the step works on.
+        name: String,
+        /// Counts from 1.
+        index: usize,
+        total: usize,
+        can_stop: bool,
+    },
 }
 
 impl JobEvent {
@@ -249,7 +279,8 @@ impl JobEvent {
             JobEvent::State { job_id, .. }
             | JobEvent::Stage { job_id, .. }
             | JobEvent::Progress { job_id, .. }
-            | JobEvent::Log { job_id, .. } => job_id,
+            | JobEvent::Log { job_id, .. }
+            | JobEvent::Step { job_id, .. } => job_id,
         }
     }
 }

@@ -7,7 +7,7 @@ Status: v1, 2026-11-21. Implement test-first (CONTRIBUTING.md). This makes the a
 - **Same code path as the CLI.** Actions call the same `rigg-core` functions the CLI uses. No logic lives only in the app.
 - **Progress and results via events.** `start_job` returns at once with the job id; progress streams as events, and the final `state` event carries the job's `result` or `error` (so does `list_jobs`).
 - **Cancellable.** Downloads and extraction stop cleanly. Partial files are removed, and an installed version is either fully present or absent (atomic rename, as today).
-- **Never touch the real PATH/registry without an explicit, previewed confirmation** (`setup` is separate; see `setup.md` in M2.4).
+- **Never touch the real PATH/registry without the user asking for it on a button that says so** (`setup` is separate; see `setup.md` in M2.4).
 
 ## Commands
 
@@ -25,6 +25,7 @@ type JobRequest =
   | { kind: 'set-default'; toolchain: 'node'; version: string }
   | { kind: 'pin-project'; toolchain: 'node'; dir: string; spec: string }  // same rules as `rigg use`
   | { kind: 'adopt';       toolchain: 'node'; path: string }           // M2.3
+  | { kind: 'move';        toolchain: 'node'; mode: 'everything' | 'fresh'; scan: string }  // move.md
   | { kind: 'global-install' | 'global-update' | 'global-uninstall'; /* ... */ };  // M2.6, see global-tools.md v3
 
 type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
@@ -44,11 +45,14 @@ type JobResult =
   | { kind: 'uninstall'; version: string; clearedDefault: boolean }
   | { kind: 'set-default'; version: string }
   | { kind: 'pin-project'; file: string; spec: string; installed: boolean }
-  | { kind: 'adopt'; version: string; from: string; to: string; alreadyInstalled: boolean; setAsDefault: boolean };  // see adopt.md
+  | { kind: 'adopt'; version: string; from: string; to: string; alreadyInstalled: boolean; setAsDefault: boolean }  // see adopt.md
+  | { kind: 'move'; /* ... */ }  // move.md
+  | { kind: 'global-install' | 'global-update' | 'global-uninstall'; /* ... */ };  // global-tools.md v3
 
 interface JobError {
   code: 'not-installed' | 'is-default' | 'no-match' | 'network' | 'signature' | 'checksum'
-      | 'extract' | 'io' | 'cancelled' | 'unsupported' | 'busy' | 'invalid-spec' | 'invalid-path';  // invalid-path: adopt.md
+      | 'extract' | 'io' | 'cancelled' | 'unsupported' | 'busy' | 'invalid-spec' | 'invalid-path'
+      | 'stale-preview';  // invalid-path: adopt.md; stale-preview: move.md
   message: string;     // human sentence, root cause first (see B12)
   hint: string | null; // a valid command or action ("Run: rigg install")
 }
@@ -63,7 +67,8 @@ type JobEvent =
   | { jobId: string; type: 'state'; state: JobState; result?: JobResult; error?: JobError }  // result/error only on finished states
   | { jobId: string; type: 'stage'; stage: 'index' | 'signature' | 'download' | 'verify' | 'extract' | 'copy' | 'npm' | 'finalize' }
   | { jobId: string; type: 'progress'; stage: 'download' | 'extract' | 'copy'; done: number; total: number | null }
-  | { jobId: string; type: 'log'; level: 'info' | 'warn'; message: string };
+  | { jobId: string; type: 'log'; level: 'info' | 'warn'; message: string }
+  | { jobId: string; type: 'step'; /* ... */ };  // only for move, see move.md
 ```
 
 - Stage order for install matches the CLI (B3): index (optional) → signature → download → verify → extract → finalize. Adopt (M2.3, `adopt.md`): verify → copy → finalize; `copy` progress is bytes.

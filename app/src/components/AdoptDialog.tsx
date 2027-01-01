@@ -8,6 +8,7 @@ import { useJob, useJobs } from '../state/jobs';
 import { isActive } from '../state/jobsReducer';
 import JobProgress from './JobProgress';
 import Modal, { BUTTON, PRIMARY } from './Modal';
+import { APP_NAME } from '../brand';
 
 type Preview = { status: 'loading' } | { status: 'ready'; plan: AdoptPlan } | { status: 'refused'; error: JobError };
 
@@ -99,7 +100,7 @@ export default function AdoptDialog({
           {preview.status === 'refused' && <ErrorBlock error={preview.error} />}
           {plan?.alreadyInstalled && (
             <p role="status" className="text-[13px] leading-relaxed text-[#a9b5b0]">
-              {name} is already in rigg. Nothing needs to be copied.
+              {name} is already in {APP_NAME}. Nothing needs to be copied.
             </p>
           )}
           {plan && !plan.alreadyInstalled && (
@@ -109,7 +110,7 @@ export default function AdoptDialog({
                 <dd className="m-0 font-mono">v{plan.version}</dd>
                 <dt className="text-muted">From</dt>
                 <dd className="m-0 break-all font-mono">{plan.from}</dd>
-                <dt className="text-muted">Into rigg</dt>
+                <dt className="text-muted">Into {APP_NAME}</dt>
                 <dd className="m-0 break-all font-mono">{plan.to}</dd>
                 <dt className="text-muted">Size</dt>
                 <dd className="m-0">{adoptSizeText(plan)}</dd>
@@ -117,7 +118,7 @@ export default function AdoptDialog({
               <p className="text-[13px] leading-relaxed text-[#a9b5b0]">
                 The original stays where it is; nothing is deleted.
               </p>
-              {plan.willSetDefault && <p className="text-[13px] text-accent">It becomes rigg&apos;s default.</p>}
+              {plan.willSetDefault && <p className="text-[13px] text-accent">It becomes {APP_NAME}&apos;s default.</p>}
               {plan.warnings.length > 0 && (
                 <ul aria-label="Warnings" className="m-0 list-disc pl-5 text-[12px] text-update">
                   {plan.warnings.map((w) => (
@@ -149,7 +150,7 @@ export default function AdoptDialog({
       {phase === 'running' && (
         <div className="flex flex-col gap-4">
           <p className="text-[13px] text-[#a9b5b0]">
-            Copying {toolchain.name} <span className="font-mono text-fg">v{version.version}</span> into rigg
+            Copying {toolchain.name} <span className="font-mono text-fg">v{version.version}</span> into {APP_NAME}
           </p>
           {job ? <JobProgress job={job} /> : <p className="text-[13px] text-muted">Starting…</p>}
           {refused && (

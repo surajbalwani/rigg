@@ -1,16 +1,11 @@
-import type { CheckStatus, DoctorCheck, SetupState, SetupStatus, Shadow, ShimAction } from '../../api/setup';
+import type { CheckStatus, DoctorCheck, SetupState, SetupStatus, Shadow } from '../../api/setup';
 import type { ToolchainId } from '../../api/toolchains';
+import { APP_NAME } from '../../brand';
 
 export const STATE_LABEL: Record<SetupState, string> = {
   'not-set-up': 'Not set up',
   'needs-repair': 'Needs repair',
   ready: 'Ready',
-};
-
-export const SHIM_ACTION_LABEL: Record<ShimAction, string> = {
-  create: 'Create',
-  update: 'Update',
-  'up-to-date': 'Up to date',
 };
 
 export const CHECK_LABEL: Record<CheckStatus, string> = { ok: 'OK', warn: 'Warning', fail: 'Failed' };
@@ -27,9 +22,9 @@ export const TOOLCHAIN_NAME: Record<ToolchainId, string> = {
 };
 
 export function stateSummary(s: SetupStatus): string {
-  if (s.state === 'ready') return "rigg's shims are on your user PATH and up to date.";
-  if (s.state === 'needs-repair') return 'The shims folder is on your user PATH, but a shim is missing or out of date.';
-  return 'The shims folder is not on your user PATH, so terminals run whatever else is installed.';
+  if (s.state === 'ready') return `${APP_NAME} is on your PATH and up to date.`;
+  if (s.state === 'needs-repair') return `Some of ${APP_NAME}'s files are missing or out of date.`;
+  return `${APP_NAME} isn't on your PATH. Until it is, you can't install, switch or remove versions here.`;
 }
 
 export const splitPath = (p: string): string[] => p.split(';').filter((e) => e !== '');
@@ -56,8 +51,8 @@ export function diffPaths(from: string, to: string): { before: PathEntry[]; afte
 /**
  * Why rigg's configured default isn't what runs, in one sentence (S2); null only while the setup status
  * isn't known yet. Shared by the Installed row, the install success line and the set-default toast.
- * - shadowed (any state): names what runs first and gives the fix; adds "Then set up rigg." when not ready.
- * - not shadowed, not ready: "Set up rigg to make it active."
+ * - shadowed (any state): names what runs first and gives the fix; adds what to do in Settings when not ready.
+ * - not shadowed, not ready: add the app to PATH, or repair it, in Settings.
  * - not shadowed, ready: "Open a new terminal to use it."
  */
 export function inactiveReason(
@@ -68,23 +63,27 @@ export function inactiveReason(
 ): string | null {
   if (!setup) return null;
   const ready = setup.state === 'ready';
+  const inSettings = setup.state === 'needs-repair' ? `repair ${APP_NAME}` : `add ${APP_NAME} to PATH`;
   const shadow = setup.shadowedBy.find((s) => s.toolchain === toolchain);
   if (shadow) {
     const exe = `${shadow.dir.replace(/[\\/]+$/, '')}\\${toolchain}.exe`;
     const where = shadow.scope === 'machine' ? 'system PATH' : 'user PATH';
     const text = `Not active: ${exe} runs first (${where}). ${adopted(shadow) ? shadow.fixAdopted : shadow.fix}`;
-    return ready ? text : `${text} Then set up rigg.`;
+    return ready ? text : `${text} Then ${inSettings} in Settings.`;
   }
-  return ready ? 'Open a new terminal to use it.' : 'Set up rigg to make it active.';
+  if (ready) return 'Open a new terminal to use it.';
+  return `${inSettings.charAt(0).toUpperCase()}${inSettings.slice(1)} in Settings to make it active.`;
 }
 
 /**
  * Doctor messages come from the CLI in lowercase; capitalize the first letter (S5). A message that starts
- * with a path or file name (`C:\...`, `~\...`, `node.exe ...`) is left alone, so it is never mangled.
+ * with a path or file name (`C:\...`, `~\...`, `node.exe ...`) is left alone, so it is never mangled, and so
+ * is the product name.
  */
 export function capitalizeMessage(message: string): string {
   const first = message.split(/\s/, 1)[0] ?? '';
   if (!/^[a-z]/.test(message) || /[\\/:.~]/.test(first)) return message;
+  if (first === APP_NAME || first === `${APP_NAME}'s`) return message;
   return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
@@ -111,7 +110,7 @@ export interface CheckGroup {
 /** rigg-wide checks first, then one group per toolchain in the order they first appear. */
 export function groupChecks(checks: DoctorCheck[]): CheckGroup[] {
   const wide = checks.filter((c) => c.toolchain === null);
-  const groups: CheckGroup[] = wide.length > 0 ? [{ title: 'rigg', checks: wide }] : [];
+  const groups: CheckGroup[] = wide.length > 0 ? [{ title: APP_NAME, checks: wide }] : [];
   for (const c of checks) {
     if (c.toolchain === null) continue;
     const title = TOOLCHAIN_NAME[c.toolchain] ?? c.toolchain;

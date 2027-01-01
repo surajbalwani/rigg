@@ -445,7 +445,7 @@ fn install_ensures_shims_exist_but_never_touches_the_path() {
     assert!(err(&o).is_empty(), "{}", err(&o));
     for n in ["node.exe", "npm.exe", "npx.exe"] {
         assert_eq!(
-            std::fs::read(s.home().join("shims").join(n)).unwrap(),
+            std::fs::read(s.home().join("bin").join(n)).unwrap(),
             b"fake shim v1",
             "{n}"
         );
@@ -462,7 +462,7 @@ fn install_ensures_shims_exist_but_never_touches_the_path() {
         .output()
         .unwrap();
     assert_eq!(
-        std::fs::read(s.home().join("shims").join("npx.exe")).unwrap(),
+        std::fs::read(s.home().join("bin").join("npx.exe")).unwrap(),
         b"fake shim v2 (longer)"
     );
 }
@@ -481,13 +481,13 @@ fn install_without_a_shim_binary_warns_but_succeeds() {
     assert_eq!(code(&o), 0);
     assert!(
         err(&o).contains(
-            "rigg: warning: could not set up shims: rigg-shim.exe was not found next to rigg"
+            "rigg: warning: could not put rigg's files in place: rigg-shim.exe was not found next to rigg"
         ),
         "{}",
         err(&o)
     );
     assert!(s.config().contains("24.12.0"), "the default is still set");
-    assert!(!s.home().join("shims").exists());
+    assert!(!s.home().join("bin").exists());
 }
 
 #[test]
@@ -633,7 +633,7 @@ fn install_fails_cleanly_when_the_index_cannot_be_fetched_at_all() {
     let e = err(&o);
     assert!(e.starts_with("Fetching release index\u{2026}\n"), "{e}");
     assert!(e.contains("rigg: download failed:"), "{e}");
-    assert!(!s.home().join("shims").exists());
+    assert!(!s.home().join("bin").exists());
 }
 
 #[test]
@@ -1606,8 +1606,9 @@ fn shim_names() -> [&'static str; 3] {
 #[test]
 fn setup_dry_run_reports_created_updated_and_up_to_date() {
     let s = Sandbox::new();
+    s.fake_install("22.12.0");
     let (bin, rigg) = rigg_with_shim();
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     std::fs::create_dir_all(&shims).unwrap();
     // node.exe: a faithful copy (same size and time) -> up to date.
     std::fs::copy(bin.path().join("rigg-shim.exe"), shims.join("node.exe")).unwrap();
@@ -1636,8 +1637,9 @@ fn setup_dry_run_reports_created_updated_and_up_to_date() {
 #[test]
 fn setup_dry_run_with_everything_current_changes_no_files() {
     let s = Sandbox::new();
+    s.fake_install("22.12.0");
     let (bin, rigg) = rigg_with_shim();
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     std::fs::create_dir_all(&shims).unwrap();
     for n in shim_names() {
         std::fs::copy(bin.path().join("rigg-shim.exe"), shims.join(n)).unwrap();
@@ -1649,7 +1651,7 @@ fn setup_dry_run_with_everything_current_changes_no_files() {
     assert_eq!(code(&o), 0);
     let text = out(&o);
     assert_eq!(text.matches("up to date").count(), 3, "{text}");
-    assert!(text.contains("Shims directory: "));
+    assert!(text.contains("Folder: "));
 }
 
 #[test]
@@ -1661,7 +1663,7 @@ fn setup_dry_run_shows_old_and_new_path_with_the_shims_dir_first() {
         .output()
         .unwrap();
     let text = out(&o);
-    let shims = s.home().join("shims").display().to_string();
+    let shims = s.home().join("bin").display().to_string();
     let new = text
         .lines()
         .find(|l| l.trim_start().starts_with("new: "))
@@ -1673,7 +1675,7 @@ fn setup_dry_run_shows_old_and_new_path_with_the_shims_dir_first() {
         new.trim_start().starts_with(&format!("new: {shims}")),
         "{new}"
     );
-    assert!(text.contains("Would change user PATH"), "{text}");
+    assert!(text.contains("Would change your PATH"), "{text}");
 }
 
 fn check<'a>(v: &'a Value, id: &str) -> Vec<&'a Value> {
@@ -1696,8 +1698,9 @@ fn doctor(s: &Sandbox, rigg: &Path) -> Value {
 #[test]
 fn doctor_shims_check_covers_missing_directory_missing_files_outdated_and_ok() {
     let s = Sandbox::new();
+    s.fake_install("22.12.0");
     let (bin, rigg) = rigg_with_shim();
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
 
     let v = doctor(&s, &rigg);
     let c = check(&v, "shims")[0];
@@ -1710,14 +1713,17 @@ fn doctor_shims_check_covers_missing_directory_missing_files_outdated_and_ok() {
     let v = doctor(&s, &rigg);
     let c = check(&v, "shims")[0];
     assert_eq!(c["status"], "fail");
-    assert_eq!(c["message"], "missing shims: npm.exe, npx.exe");
+    assert_eq!(
+        c["message"],
+        "some of rigg's files are missing: npm.exe, npx.exe"
+    );
 
     std::fs::write(shims.join("npm.exe"), b"stale").unwrap();
     std::fs::write(shims.join("npx.exe"), b"stale").unwrap();
     let v = doctor(&s, &rigg);
     let c = check(&v, "shims")[0];
     assert_eq!(c["status"], "warn");
-    assert_eq!(c["message"], "shims are out of date");
+    assert_eq!(c["message"], "some of rigg's files are out of date");
 
     for n in shim_names() {
         std::fs::copy(bin.path().join("rigg-shim.exe"), shims.join(n)).unwrap();
@@ -1725,14 +1731,15 @@ fn doctor_shims_check_covers_missing_directory_missing_files_outdated_and_ok() {
     let v = doctor(&s, &rigg);
     let c = check(&v, "shims")[0];
     assert_eq!(c["status"], "ok");
-    assert_eq!(c["message"], "node, npm and npx shims are up to date");
+    assert_eq!(c["message"], "rigg's files are up to date");
     assert_eq!(c["fix"], Value::Null);
 }
 
 #[test]
 fn doctor_shims_check_without_a_shim_binary_to_compare_is_still_ok() {
     let s = Sandbox::new();
-    let shims = s.home().join("shims");
+    s.fake_install("22.12.0");
+    let shims = s.home().join("bin");
     std::fs::create_dir_all(&shims).unwrap();
     for n in shim_names() {
         std::fs::write(shims.join(n), b"x").unwrap();
@@ -1743,7 +1750,7 @@ fn doctor_shims_check_without_a_shim_binary_to_compare_is_still_ok() {
     let v = doctor(&s, &rigg);
     let c = check(&v, "shims")[0];
     assert_eq!(c["status"], "ok");
-    assert!(c["message"].as_str().unwrap().contains("could not compare"));
+    assert!(c["message"].as_str().unwrap().contains("could not check"));
 }
 
 #[test]
@@ -1859,7 +1866,7 @@ fn doctor_path_checks_report_a_missing_shims_directory_on_path() {
 #[test]
 fn doctor_shadowing_names_each_competing_node_before_the_shims() {
     let s = Sandbox::new();
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     std::fs::create_dir_all(&shims).unwrap();
     let rival_a = TempDir::new().unwrap();
     let rival_b = TempDir::new().unwrap();
@@ -1887,26 +1894,18 @@ fn doctor_shadowing_names_each_competing_node_before_the_shims() {
         assert_eq!(c["status"], "warn");
         let m = c["message"].as_str().unwrap();
         assert!(
-            m.starts_with(&dir.path().join("node.exe").display().to_string()),
+            m.contains(&dir.path().join("node.exe").display().to_string()),
             "{m}"
         );
-        assert!(
-            m.contains("comes before the rigg shims on PATH (source: "),
-            "{m}"
-        );
-        assert!(
-            c["fix"]
-                .as_str()
-                .unwrap()
-                .contains("Move the rigg shims directory")
-        );
+        assert!(m.contains("before rigg (source: "), "{m}");
+        assert!(c["fix"].as_str().unwrap().contains("Move rigg's folder"));
     }
 }
 
 #[test]
 fn doctor_shadowing_is_ok_when_the_shims_come_first_and_ignores_rigg_managed_dirs() {
     let s = Sandbox::new();
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     std::fs::create_dir_all(&shims).unwrap();
     std::fs::write(shims.join("node.exe"), b"x").unwrap();
     // A rigg-managed version directory ahead of the shims (e.g. from `rigg env`) is fine.
@@ -1925,10 +1924,7 @@ fn doctor_shadowing_is_ok_when_the_shims_come_first_and_ignores_rigg_managed_dir
     let sh = check(&v, "shadowing");
     assert_eq!(sh.len(), 1);
     assert_eq!(sh[0]["status"], "ok");
-    assert_eq!(
-        sh[0]["message"],
-        "no other node.exe comes before the rigg shims"
-    );
+    assert_eq!(sh[0]["message"], "no other node.exe comes before rigg");
 }
 
 #[test]
@@ -2094,7 +2090,7 @@ fn doctor_still_checks_shadowing_when_the_shims_are_not_on_this_terminals_path()
     let b_exe = b.path().join("node.exe").display().to_string();
     assert!(first.starts_with(&a_exe), "{first}");
     assert!(first.contains("would run instead of rigg"), "{first}");
-    assert!(first.contains("not on this terminal's PATH"), "{first}");
+    assert!(first.contains("isn't on this terminal's PATH"), "{first}");
     assert_eq!(sh[0]["status"], "warn");
     assert!(second.starts_with(&b_exe), "{second}");
     assert!(second.contains("would not win"), "{second}");
@@ -2179,4 +2175,38 @@ fn install_hints_are_valid_commands_for_ranges_and_shell_characters() {
     // Plain specs stay plain.
     let o = s.run(&["default", "99"]);
     assert!(err(&o).trim_end().ends_with("Run: rigg install node 99"));
+}
+
+// ------------------------------------------------------------------ rigg installer (installer.md)
+// `--path add` is never run here: it would write the real user PATH. With a temporary
+// `RIGG_HOME`, which is on nobody's PATH, `remove` has nothing to take off.
+
+#[cfg(windows)]
+#[test]
+fn the_installer_commands_are_hidden_but_work() {
+    let s = Sandbox::new();
+    let run = |args: &[&str]| s.cmd(Path::new(RIGG), s.work(), args).output().unwrap();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+
+    assert!(!text(&run(&["--help"]).stdout).contains("installer"));
+    assert_eq!(run(&["installer", "status"]).status.code(), Some(3));
+    let empty = run(&["installer", "preview"]);
+    assert_eq!(
+        (empty.status.code(), text(&empty.stdout)),
+        (Some(0), String::new())
+    );
+
+    let node = s.home().join(r"versions\node\22.1.0");
+    std::fs::create_dir_all(&node).unwrap();
+    std::fs::write(node.join("node.exe"), b"fake").unwrap();
+    std::fs::write(s.home().join("mine.txt"), b"keep").unwrap();
+    assert!(text(&run(&["installer", "preview"]).stdout).starts_with("Node 22.1.0"));
+
+    let removed = run(&["installer", "remove"]);
+    assert_eq!(removed.status.code(), Some(0), "{}", text(&removed.stderr));
+    let left: Vec<_> = std::fs::read_dir(s.home())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["mine.txt"]);
 }

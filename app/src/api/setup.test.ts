@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSetup, FIXTURE_SHADOW, OLD_USER_PATH, SHIMS_DIR, resetFakeSetup } from './fixtures/setup';
-import { SetupCallError, applySetup, asSetupError, getSetupStatus, runDoctor, undoSetup } from './setup';
+import {
+  SetupCallError,
+  applySetup,
+  asSetupError,
+  getSetupStatus,
+  openAppsSettings,
+  openInstallPage,
+  runDoctor,
+  undoSetup,
+} from './setup';
 import { invokeMock, resetTauriMocks, setTauri } from '../test/tauri';
 
 vi.mock('@tauri-apps/api/core', async () => (await import('../test/tauri')).coreMock);
@@ -50,6 +59,20 @@ describe('Tauri path', () => {
     invokeMock.mockResolvedValue({ checks: [] });
     await expect(runDoctor()).resolves.toEqual({ checks: [] });
     expect(invokeMock).toHaveBeenCalledWith('run_doctor', undefined);
+  });
+
+  it('open_apps_settings takes no args, and a refusal carries its message', async () => {
+    invokeMock.mockResolvedValue(null);
+    await openAppsSettings();
+    expect(invokeMock).toHaveBeenCalledWith('open_apps_settings', undefined);
+    invokeMock.mockRejectedValue({ code: 'io', message: 'no handler', hint: null });
+    await expect(openAppsSettings()).rejects.toBeInstanceOf(SetupCallError);
+  });
+
+  it('open_install_page names the toolchain, never an address', async () => {
+    invokeMock.mockResolvedValue(null);
+    await openInstallPage('go');
+    expect(invokeMock).toHaveBeenCalledWith('open_install_page', { toolchain: 'go' });
   });
 
   it('rejections become SetupCallError with the structured error', async () => {

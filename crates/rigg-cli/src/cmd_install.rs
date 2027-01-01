@@ -76,7 +76,7 @@ fn after_install(version: &str) -> Result<()> {
     let mut env = Env::new(paths::home()?);
     match shims::shim_source() {
         Ok(src) => env.shim_source = Some(src),
-        Err(e) => eprintln!("rigg: warning: could not set up shims: {e:#}"),
+        Err(e) => eprintln!("rigg: warning: could not put rigg's files in place: {e:#}"),
     }
     if core_ops::after_install(&env, version, &mut |w| eprintln!("rigg: warning: {w}"))? {
         outln!("Set as default");

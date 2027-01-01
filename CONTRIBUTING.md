@@ -7,7 +7,7 @@ Thanks for helping. rigg is pre-alpha, so the best time to shape it is now. By t
 - **Toolchain-agnostic.** Node.js comes first, but the design (see the provider model in [docs/SPEC.md](docs/SPEC.md)) is meant for .NET, Python, Java, Go and more. Avoid baking Node assumptions into shared code.
 - **The user's home, not the machine's.** Everything installs under the user profile, with no admin rights, and changes to PATH or the registry are minimal and reversible.
 - **Windows first.** Windows behavior is the reference. OS-specific code lives behind `rigg-core::platform` so macOS and Linux can follow later.
-- **Beautiful and accessible.** The UI follows the design tokens in `app/src/index.css` and the mockups in `design/mockups/`. Real buttons and labels, `:focus-visible` rings, real tool logos from Simple Icons, no emoji.
+- **Beautiful and accessible.** The UI follows the design tokens in `app/src/index.css` and the mockups in `design/mockups/`. Real buttons and labels, `:focus-visible` rings, real tool logos from Simple Icons, no emoji. Screens and drawings follow [DESIGN.md](DESIGN.md).
 - **Safe by default.** Never panic on a missing tool or bad output. Verify what you download.
 
 ## Development setup (Windows)
@@ -18,28 +18,56 @@ Thanks for helping. rigg is pre-alpha, so the best time to shape it is now. By t
 4. **WebView2 runtime** (included with Windows 11; install it separately on Windows 10).
 5. **Smart App Control must be off.** It blocks locally built, unsigned Rust binaries (build scripts, test executables), so builds fail in confusing ways. Turn it off in Windows Security under App & browser control. Note that it cannot be turned back on without resetting Windows.
 
-Then:
+## Running rigg from source
+
+Run these from the repository root.
+
+> **Use a scratch home.** rigg keeps its versions, files and settings in `%LOCALAPPDATA%\rigg`, or in the folder named by `RIGG_HOME`. Setting rigg up in the app, or running `rigg setup` without `--dry-run`, changes your real PATH, even with a scratch home (it can be undone). To try those too, turn on [developer mode](docs/api/sandbox.md): the app then works in a pretend PC.
+
+The desktop app:
 
 ```powershell
-cargo check --workspace
-cd app
-npm install
-npm run dev          # UI in a browser at http://localhost:1420, with fixture data
-npm run tauri dev    # the real desktop window with live Rust commands
+npm --prefix app install                  # first time only
+$env:RIGG_HOME = "$env:TEMP\rigg-try"     # a scratch home
+cargo build -p rigg-shim                  # first time: rigg copies this program into its bin folder
+cd app; npm run tauri dev                  # first launch compiles Rust and takes a few minutes
+```
+
+`tauri dev` starts the UI dev server on port 1420; it fails with "Port 1420 is already in use" if another one is still running.
+
+Only the UI, in a browser at http://localhost:1420. It runs on fake data from `app/src/api/fixtures/` and changes nothing on your machine:
+
+```powershell
+npm --prefix app run dev
+```
+
+The `rigg` command:
+
+```powershell
+$env:RIGG_HOME = "$env:TEMP\rigg-try"     # a scratch home
+cargo build -p rigg-cli -p rigg-shim      # rigg needs rigg-shim.exe next to it
+cargo run -p rigg-cli -- --help
+cargo run -p rigg-cli -- toolchains       # every toolchain on this PC
+cargo run -p rigg-cli -- doctor           # exits 1 until rigg is set up
+cargo run -p rigg-cli -- setup --dry-run  # show the PATH change, change nothing
+cargo run -p rigg-cli -- install 24       # Node.js 24 into the scratch home
+cargo run -p rigg-cli -- list
 ```
 
 ## Repository layout
 
 ```
-crates/rigg-core/   Core library: providers, resolution, installs, platform layer
+crates/rigg-core/   Core library: detection, resolution, installs, jobs, setup, platform layer
 crates/rigg-cli/    The `rigg` command line tool
 crates/rigg-shim/   The `rigg-shim` binary that shims are copies of
-crates/rigg-bench/  Benchmarks
+crates/rigg-bench/  Startup and Ctrl+C benchmarks
 app/                Tauri 2 desktop app (React 19, TypeScript, Vite, Tailwind v4)
 app/src-tauri/      Rust side of the desktop app; calls rigg-core directly
 docs/SPEC.md       Architecture and design
 docs/api/          Rust <-> UI and CLI contracts
 design/mockups/    UI mockups
+DESIGN.md          Style of the screens and drawings
+scripts/           check.ps1 (all checks) and the TDD guard
 ```
 
 ## Test-driven development is mandatory
@@ -99,7 +127,7 @@ Spelling, from the repository root (`cargo install typos-cli --locked`; add real
 typos
 ```
 
-`pwsh scripts/check.ps1` runs all of the above (and the coverage floor) in one go. CI runs the same checks, plus a check that the code compiles on Linux and macOS (`cargo check` and clippy, without the desktop app; the tests are not run there yet) and a lint of the workflow files with zizmor. Dependencies are limited to licenses compatible with GPL-3.0 (see `deny.toml`).
+`pwsh scripts/check.ps1` runs all of the above (and the coverage floor) in one go, with logs in `target\check-logs\`. `-Quick` skips coverage, `cargo deny` and the desktop app build; `-ListSteps` prints the steps as JSON. The coverage step needs `rustup component add llvm-tools-preview` and `cargo install cargo-llvm-cov`. CI runs the same checks, plus a check that the code compiles on Linux and macOS (`cargo check` and clippy, without the desktop app; the tests are not run there yet) and a lint of the workflow files with zizmor. Dependencies are limited to licenses compatible with GPL-3.0 (see `deny.toml`).
 
 ## Optional git hook
 

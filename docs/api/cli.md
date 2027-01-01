@@ -80,12 +80,15 @@ M1 supports **Node** only (`npm`/`npx` come with it). Other tools parse but fail
 - `--json`: `{ "tool", "version", "binDir" }`
 
 ### `rigg setup [--dry-run] [--undo]`
-- Implemented in `rigg_core::setup` (shared with the app's Set up screen, `docs/api/setup.md`); the CLI only prints. The PATH edit is refused if the registry PATH changed between the preview and the write (`stale-preview`).
-- Creates `<home>\shims\` and writes `node.exe`, `npm.exe`, `npx.exe` there as copies of `rigg-shim.exe`, found next to the running `rigg.exe` (error with a clear message if it's missing). Re-running replaces outdated shims (compare size + mtime or a hash).
+- Implemented in `rigg_core::setup` (shared with the app's Settings page, `docs/api/setup.md`); the CLI only prints. The PATH edit is refused if the registry PATH changed between the preview and the write (`stale-preview`).
+- Creates `<home>\bin\` (the shims dir) and writes `node.exe`, `npm.exe`, `npx.exe` there as copies of `rigg-shim.exe`, found next to the running `rigg.exe` (error with a clear message if it's missing). Re-running replaces outdated shims (compare size + mtime or a hash).
 - Adds the shims dir to the **front** of the user PATH (`HKCU\Environment\Path`, keep `REG_EXPAND_SZ`, don't duplicate), then broadcasts `WM_SETTINGCHANGE("Environment")` via `platform::add_dir_to_user_path` + `platform::broadcast_env_change`.
 - `--dry-run` prints exactly what would change (old and new PATH) and changes nothing.
 - Prints a hint to open a new terminal.
-- `--undo` removes the shims directory from the user PATH (every equal entry), broadcasts the change, and leaves the shim files and installed versions alone. With nothing to remove it prints `The shims directory is not on the user PATH. Nothing to undo.` and changes nothing. `--undo --dry-run` prints the old and new PATH (`Would remove the shims directory from the user PATH ...`) and changes nothing.
+- `--undo` removes the shims directory from the user PATH (every equal entry), broadcasts the change, and leaves the shim files and installed versions alone. With nothing to remove it prints `rigg isn't on your PATH. Nothing to undo.` and changes nothing. `--undo --dry-run` prints the old and new PATH (`Would remove rigg from your PATH ...`) and changes nothing.
+
+### `rigg installer`
+Hidden from `--help`: only the installer and the uninstaller run it. See [installer.md](installer.md).
 
 ### `rigg adopt <path> [--dry-run] [--json]`
 M2.3. Copies a Node.js install that rigg didn't make into `versions\node\<version>`; never links, never deletes or edits the original, never touches PATH. `--dry-run` prints the plan and changes nothing. Full rules, refusals and output: `adopt.md`.
@@ -95,12 +98,14 @@ M2.6. npm globals per rigg Node version (`--node <v>`, default: the version `nod
 
 ### `rigg doctor`
 Each check prints `ok`, `warn` or `fail` with a one-line fix:
-1. Shims dir exists and contains up-to-date `node.exe`, `npm.exe`, `npx.exe`.
+1. Shims dir exists and contains up-to-date `node.exe`, `npm.exe`, `npx.exe`. With no Node.js version in rigg, none of them should be there ([move.md](move.md)).
 2. Shims dir is on the user PATH (registry) and in the current process PATH.
 3. No other `node.exe` appears on PATH **before** the shims dir (e.g. `C:\Program Files\nodejs`, nvm-windows symlink, Volta, Chocolatey). Each one found is a `warn` naming its source (reuse `rigg_core::detect` source classification). This check always runs. When the shims dir is not on this terminal's PATH, every `node.exe` on PATH is listed: the first is a `warn` ("would run instead of rigg"), the others are `ok` lines saying they would not win; no `node.exe` at all is a single `ok`. (rigg-managed directories under the data dir are never counted as competitors.)
 4. A global default is set and installed.
 5. `config.toml` parses. An invalid config is reported **once**, by this check; the checks that depend on it (global default, project) only say "see the config check".
 6. For the current directory: the resolved version is installed.
+
+Messages and fixes are read by people who have never heard of a shim: they say "rigg", "rigg's files" or "your PATH", never "shim". The id `shims` stays.
 
 Exit 1 if any check is `fail`. `--json`: `{ "checks": [{ "id", "toolchain", "status", "message", "fix" }] }`, where `toolchain` is `"node"` for the Node checks (shadowing, default, project) and `null` for rigg-wide ones (shims, path, config). The ids, in order: `shims`, `path`, `shadowing` (one entry per `node.exe` found), `default`, `config`, `project`. The checks live in `rigg_core::doctor`; the app's Doctor page runs the same code (`run_doctor`). A `shadowing` warning whose `node.exe` would still win after setup (machine PATH, or before the shims on the user PATH) gives setup's `Shadow.fix` sentence as its fix, never `Run: rigg setup`; see `setup.md` (S1).
 

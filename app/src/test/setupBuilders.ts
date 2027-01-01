@@ -37,7 +37,5 @@ export function setupValue(setup: SetupStatus | null): SetupValue {
     refresh: () => {},
     apply: () => Promise.reject(new Error('not wired in this test')),
     undo: () => Promise.reject(new Error('not wired in this test')),
-    dismissed: false,
-    dismiss: () => {},
   };
 }

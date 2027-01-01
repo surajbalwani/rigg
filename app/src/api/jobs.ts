@@ -1,20 +1,26 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getFakeRunner } from './fakeJobs';
+import type { ManualStep, MoveMode } from './move';
 import type { ToolchainId } from './toolchains';
 
 // Types mirror docs/api/actions.md exactly. Change the doc first.
+
+/** The toolchains jobs can change so far. */
+export type ActionToolchainId = Extract<ToolchainId, 'node'>;
 
 export type JobRequest =
   | { kind: 'install'; toolchain: 'node'; spec: string }
   | { kind: 'uninstall'; toolchain: 'node'; version: string; force?: boolean }
   | { kind: 'set-default'; toolchain: 'node'; version: string }
   | { kind: 'pin-project'; toolchain: 'node'; dir: string; spec: string }
-  | { kind: 'adopt'; toolchain: 'node'; path: string }
+  | { kind: 'adopt'; toolchain: ActionToolchainId; path: string }
   // M2.6, docs/api/global-tools.md v3. `spec` null = latest; a copy passes the source's exact version.
   | { kind: 'global-install'; toolchain: 'node'; nodeVersion: string; package: string; spec: string | null }
   | { kind: 'global-update'; toolchain: 'node'; nodeVersion: string; package: string }
-  | { kind: 'global-uninstall'; toolchain: 'node'; nodeVersion: string; package: string };
+  | { kind: 'global-uninstall'; toolchain: 'node'; nodeVersion: string; package: string }
+  // docs/api/move.md; `scan` is the id of the scan the user saw.
+  | { kind: 'move'; toolchain: 'node'; mode: MoveMode; scan: string };
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 export const isTerminal = (s: JobState): boolean => s === 'succeeded' || s === 'failed' || s === 'cancelled';
@@ -26,7 +32,20 @@ export type JobResult =
   | { kind: 'pin-project'; file: string; spec: string; installed: boolean }
   | { kind: 'adopt'; version: string; from: string; to: string; alreadyInstalled: boolean; setAsDefault: boolean } // see adopt.md
   | { kind: 'global-install' | 'global-update'; nodeVersion: string; package: string; version: string; bins: string[] }
-  | { kind: 'global-uninstall'; nodeVersion: string; package: string; removedBins: string[] };
+  | { kind: 'global-uninstall'; nodeVersion: string; package: string; removedBins: string[] }
+  | { kind: 'move'; mode: MoveMode; versions: string[]; tools: string[]; left: Left[] };
+
+/** Something a move could not finish, and what to do about it. */
+export interface Left {
+  group: string | null;
+  name: string;
+  reason: 'declined' | 'in-use' | 'failed' | 'manual' | 'restart' | 'profile' | 'tool';
+  message: string;
+  step: ManualStep | null;
+  retry: boolean;
+}
+
+export type MoveStep = 'install' | 'copy' | 'tools' | 'path' | 'remove';
 
 export type JobErrorCode =
   | 'not-installed'
@@ -41,7 +60,8 @@ export type JobErrorCode =
   | 'unsupported'
   | 'busy'
   | 'invalid-spec'
-  | 'invalid-path'; // adopt.md
+  | 'invalid-path' // adopt.md
+  | 'stale-preview'; // move.md
 
 export interface JobError {
   code: JobErrorCode;
@@ -65,7 +85,17 @@ export type JobEvent =
   | { jobId: string; type: 'state'; state: JobState; result?: JobResult; error?: JobError } // result/error only on finished states
   | { jobId: string; type: 'stage'; stage: Stage }
   | { jobId: string; type: 'progress'; stage: 'download' | 'extract' | 'copy'; done: number; total: number | null }
-  | { jobId: string; type: 'log'; level: 'info' | 'warn'; message: string };
+  | { jobId: string; type: 'log'; level: 'info' | 'warn'; message: string }
+  | {
+      jobId: string;
+      type: 'step';
+      step: MoveStep;
+      name: string;
+      /** From 1. */
+      index: number;
+      total: number;
+      canStop: boolean;
+    };
 
 export interface ChangedEvent {
   toolchains: ToolchainId[];

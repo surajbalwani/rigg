@@ -97,7 +97,7 @@ mod tests {
     fn every_rule() {
         let c = ctx();
         let cases = [
-            ("C:\\Users\\me\\AppData\\Local\\rigg\\shims\\node.exe", Rigg),
+            ("C:\\Users\\me\\AppData\\Local\\rigg\\bin\\node.exe", Rigg),
             ("C:\\Program Files\\nodejs\\node.exe", NodeInstaller),
             ("c:\\program files\\NodeJS\\npm.cmd", NodeInstaller),
             ("C:\\Users\\me\\AppData\\Roaming\\npm\\ng.cmd", NpmGlobal),
@@ -231,7 +231,7 @@ mod tests {
         };
         assert_eq!(
             classify(
-                r"\\server\share\Users\me\AppData\Local\rigg\shims\node.exe",
+                r"\\server\share\Users\me\AppData\Local\rigg\bin\node.exe",
                 &unc_home
             ),
             Rigg
@@ -264,7 +264,7 @@ mod tests {
             (r"D:\nvm\v1\node.exe", NvmWindows),
             (r"D:\link\node.exe", NvmWindows),
             (r"E:\pn\pnpm.exe", PnpmStandalone),
-            (r"F:\rh\shims\node.exe", Rigg),
+            (r"F:\rh\bin\node.exe", Rigg),
             (r"\\?\UNC\srv\share\x.exe", Other),
         ] {
             assert_eq!(classify(path, &c), want, "{path}");
@@ -297,7 +297,7 @@ mod tests {
         );
         assert_eq!(
             classify(
-                "C:\\Users\\\u{65e5}\u{672c}\u{8a9e}\\AppData\\Local\\rigg\\shims\\node.exe",
+                "C:\\Users\\\u{65e5}\u{672c}\u{8a9e}\\AppData\\Local\\rigg\\bin\\node.exe",
                 &c
             ),
             Rigg
@@ -373,7 +373,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            classify(&format!(r"{long}rigg\shims\node.exe"), &with_home),
+            classify(&format!(r"{long}rigg\bin\node.exe"), &with_home),
             Rigg
         );
         assert_eq!(classify(&format!(r"{long}x.exe"), &ctx()), Other);
@@ -404,15 +404,15 @@ mod tests {
             rigg_home: Some(r"D:\data\rh\"),
             ..Default::default()
         };
-        assert_eq!(classify(r"D:\data\rh\shims\node.exe", &c), Rigg);
+        assert_eq!(classify(r"D:\data\rh\bin\node.exe", &c), Rigg);
         assert_eq!(classify(r"d:/DATA/rh/versions/node/22/node.exe", &c), Rigg);
-        assert_eq!(classify(r"\\?\D:\data\rh\shims\node.exe", &c), Rigg);
+        assert_eq!(classify(r"\\?\D:\data\rh\bin\node.exe", &c), Rigg);
         // A sibling that merely shares the prefix is not under the home.
-        assert_ne!(classify(r"D:\data\rh2\shims\node.exe", &c), Rigg);
+        assert_ne!(classify(r"D:\data\rh2\bin\node.exe", &c), Rigg);
         assert_ne!(classify(r"D:\data\rh", &c), Rigg);
         // The default location is only rigg when it IS the home.
         assert_ne!(
-            classify(r"C:\Users\me\AppData\Local\rigg\shims\node.exe", &c),
+            classify(r"C:\Users\me\AppData\Local\rigg\bin\node.exe", &c),
             Rigg
         );
         // An empty home never matches.
@@ -420,7 +420,7 @@ mod tests {
             rigg_home: Some(""),
             ..Default::default()
         };
-        assert_ne!(classify(r"C:\rigg\shims\node.exe", &empty), Rigg);
+        assert_ne!(classify(r"C:\rigg\bin\node.exe", &empty), Rigg);
     }
 
     fn ctx_strategy() -> impl Strategy<

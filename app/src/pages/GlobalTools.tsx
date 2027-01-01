@@ -24,6 +24,7 @@ import {
   type Suggestion,
 } from './globalTools/suggestions';
 import { TableSkeleton, ToolsTable } from './globalTools/ToolsTable';
+import { APP_NAME } from '../brand';
 
 type Scan = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; report: GlobalToolsReport };
 type Check = 'idle' | 'checking' | 'done' | 'failed';
@@ -313,15 +314,13 @@ export default function GlobalTools({
                       disabled={!report}
                       className={`inline-flex h-9 items-center gap-2 rounded-[9px] border px-3 text-[13px] font-medium transition-colors ${
                         active
-                          ? 'border-[#2c3733] bg-[#18201d] text-[#f1f5f3]'
-                          : 'border-transparent text-[#a9b5b0] hover:text-fg'
+                          ? 'border-transparent bg-selected text-fg'
+                          : 'border-transparent text-muted hover:text-fg'
                       }`}
                     >
                       {f.label}
                       <span
-                        className={`rounded-md px-1.5 py-px font-mono text-[11px] ${
-                          active ? 'bg-accent/15 text-accent' : 'bg-[#151b19] text-muted'
-                        }`}
+                        className={`rounded-md px-1.5 py-px font-mono text-[11px] ${active ? 'text-fg' : 'text-muted'}`}
                       >
                         {report ? counts[f.id] : '-'}
                       </span>
@@ -375,7 +374,7 @@ export default function GlobalTools({
 
           {npmPresent && (
             <p className="m-0 text-[12px] leading-relaxed text-muted">
-              Extra npm globals found on your PATH that rigg doesn&apos;t know are listed under Dev utilities.
+              Extra npm globals found on your PATH that {APP_NAME} doesn&apos;t know are listed under Dev utilities.
             </p>
           )}
         </>

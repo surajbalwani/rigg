@@ -9,7 +9,8 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.1"
+# The one version number: the app, the `rigg` command and the installer all take it from here.
+version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 # Oldest Rust that builds every crate: the Tauri 2 crates need 1.90 (edition 2024 and the

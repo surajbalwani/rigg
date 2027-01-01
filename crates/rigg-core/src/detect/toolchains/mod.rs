@@ -462,7 +462,7 @@ mod tests {
     fn node_rigg_and_path_installs_flow_through() {
         let home = r"C:\Users\dev\AppData\Local\rigg";
         let h = dev_pc()
-            .with_env("PATH", format!(r"{home}\shims").as_str())
+            .with_env("PATH", format!(r"{home}\bin").as_str())
             .dir(
                 format!(r"{home}\versions\node").as_str(),
                 &["24.12.0", "18.20.0"],
@@ -475,9 +475,9 @@ mod tests {
                 format!(r"{home}\versions\node\18.20.0\node.exe").as_str(),
                 1,
             )
-            .file(format!(r"{home}\shims\node.exe").as_str(), 1)
+            .file(format!(r"{home}\bin\node.exe").as_str(), 1)
             .out(
-                format!(r"{home}\shims\node.exe").as_str(),
+                format!(r"{home}\bin\node.exe").as_str(),
                 &["-v"],
                 "v24.12.0",
             );

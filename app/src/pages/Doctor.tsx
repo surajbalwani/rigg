@@ -3,9 +3,10 @@ import { PageHeader } from '../components/Page';
 import { useSetup } from '../state/setup';
 import DoctorChecks from './setup/DoctorChecks';
 import { useDoctor } from './setup/useDoctor';
+import { APP_NAME } from '../brand';
 
 /** Doctor: every check `rigg doctor` runs, grouped by toolchain, with the fix for each problem. */
-export default function Doctor({ onOpenSetup }: { onOpenSetup: () => void }) {
+export default function Doctor({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { state, rerun } = useDoctor();
   const setup = useSetup().state;
   const needsSetup = setup.status === 'ready' && setup.setup.state !== 'ready';
@@ -24,11 +25,11 @@ export default function Doctor({ onOpenSetup }: { onOpenSetup: () => void }) {
         >
           <p className="text-[14px] leading-relaxed">
             {setup.setup.state === 'needs-repair'
-              ? 'rigg needs repair: a shim is missing or out of date, so some checks below will fail.'
-              : "rigg isn't set up yet: its shims aren't on your PATH, so some checks below will fail."}
+              ? `Some of ${APP_NAME}'s files are missing or out of date, so some checks below will fail.`
+              : `${APP_NAME} isn't on your PATH, so some checks below will fail.`}
           </p>
-          <button type="button" onClick={onOpenSetup} className={PRIMARY}>
-            Set up rigg
+          <button type="button" onClick={onOpenSettings} className={PRIMARY}>
+            Open Settings
           </button>
         </section>
       )}

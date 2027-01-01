@@ -8,6 +8,7 @@ pub use windows::*;
 
 #[cfg(not(windows))]
 mod unsupported {
+    use crate::movein::{InstallRecord, Product};
     use crate::{Error, Result};
     use std::path::Path;
 
@@ -47,6 +48,45 @@ mod unsupported {
         Err(Error::Unimplemented(
             "broadcast_env_change on this platform",
         ))
+    }
+
+    /// No list of installed programs to read here, so nothing can be offered for removal.
+    pub fn installed_products() -> Result<Vec<Product>> {
+        Ok(Vec::new())
+    }
+
+    pub fn node_installer_records() -> Result<Vec<InstallRecord>> {
+        Ok(Vec::new())
+    }
+
+    pub fn uninstall_msi(_product_code: &str) -> Result<Option<i32>> {
+        Err(Error::Unimplemented("uninstall_msi on this platform"))
+    }
+
+    pub fn run_uninstaller(_exe: &Path, _args: &[&str]) -> Result<Option<i32>> {
+        Err(Error::Unimplemented("run_uninstaller on this platform"))
+    }
+
+    pub fn run_program(_program: &Path, _args: &[&str]) -> Result<Option<i32>> {
+        Err(Error::Unimplemented("run_program on this platform"))
+    }
+
+    pub fn recycle(_folder: &Path) -> Result<()> {
+        Err(Error::Unimplemented("recycle on this platform"))
+    }
+
+    pub fn remove_user_variable(_name: &str) -> Result<()> {
+        Err(Error::Unimplemented(
+            "remove_user_variable on this platform",
+        ))
+    }
+
+    pub fn open_apps_settings() -> Result<()> {
+        Err(Error::Unimplemented("open_apps_settings on this platform"))
+    }
+
+    pub fn open_web_page(_url: &'static str) -> Result<()> {
+        Err(Error::Unimplemented("open_web_page on this platform"))
     }
 
     /// Free bytes on the volume holding `dir`: not implemented here yet, so unknown

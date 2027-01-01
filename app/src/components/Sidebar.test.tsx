@@ -104,3 +104,23 @@ describe('Active here card', () => {
     expect(within(card()).getByText(/Couldn.t scan/)).toBeInTheDocument();
   });
 });
+
+describe('Dev options item', () => {
+  const item = () => screen.queryByRole('button', { name: 'Dev options' });
+
+  it('is not there unless developer mode asks for it', () => {
+    render(<Sidebar page="home" onNavigate={() => {}} />);
+    expect(item()).not.toBeInTheDocument();
+  });
+
+  it('comes after the pages and opens Dev options', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    render(<Sidebar page="dev" onNavigate={() => {}} devOptions={{ onOpen }} />);
+    const buttons = within(screen.getByRole('navigation', { name: 'Primary' })).getAllByRole('button');
+    expect(buttons.at(-1)).toHaveTextContent('Dev options');
+    expect(item()).toHaveAttribute('aria-current', 'page');
+    await user.click(item()!);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,7 +1,7 @@
 //! Locations of rigg's data on disk.
 //!
 //! Layout under the rigg home (`%LOCALAPPDATA%\rigg` on Windows):
-//! `versions\<tool>\<version>\`, `shims\`, `cache\`, `config.toml`.
+//! `versions\<tool>\<version>\`, `bin\` (the shims), `cache\`, `config.toml`.
 //! Set `RIGG_HOME` to relocate everything (used by tests).
 
 use crate::{Error, Result, Tool};
@@ -27,8 +27,16 @@ pub fn home() -> Result<PathBuf> {
         .ok_or(Error::NoDataDir)
 }
 
+/// The folder of the shims inside the rigg home, and the one folder rigg puts on PATH.
+pub const SHIMS_DIR_NAME: &str = "bin";
+
 pub fn shims_dir() -> Result<PathBuf> {
-    Ok(home()?.join("shims"))
+    Ok(shims_dir_in(&home()?))
+}
+
+/// [`shims_dir`] of an explicit rigg home.
+pub fn shims_dir_in(home: &Path) -> PathBuf {
+    home.join(SHIMS_DIR_NAME)
 }
 
 pub fn versions_dir() -> Result<PathBuf> {

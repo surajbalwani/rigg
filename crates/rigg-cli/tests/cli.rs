@@ -484,6 +484,8 @@ fn env_without_install_fails() {
 #[test]
 fn setup_dry_run_changes_nothing() {
     let s = Sandbox::new();
+    // rigg only makes `node`, `npm` and `npx` once it has a Node version.
+    s.fake_install("22.12.0");
     // A private copy of rigg.exe with a fake rigg-shim.exe beside it.
     let bin = TempDir::new().unwrap();
     let rigg = bin.path().join("rigg.exe");
@@ -498,9 +500,9 @@ fn setup_dry_run_changes_nothing() {
         .unwrap();
     assert_eq!(code(&o), 0, "{}", err(&o));
     let text = out(&o);
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     assert!(
-        text.contains(&format!("Shims directory: {}", shims.display())),
+        text.contains(&format!("Folder: {}", shims.display())),
         "{text}"
     );
     for n in ["node.exe", "npm.exe", "npx.exe"] {
@@ -545,14 +547,14 @@ fn setup_undo_dry_run_never_touches_the_registry_or_files() {
         .unwrap();
     assert_eq!(code(&o), 0, "{}", err(&o));
     let text = out(&o);
-    let shims = s.home().join("shims");
+    let shims = s.home().join("bin");
     assert!(
-        text.contains(&format!("Shims directory: {}", shims.display())),
+        text.contains(&format!("Folder: {}", shims.display())),
         "{text}"
     );
     // The temp home's shims dir is never on the real user PATH.
     assert!(
-        text.contains("The shims directory is not on the user PATH. Nothing to undo."),
+        text.contains("rigg isn't on your PATH. Nothing to undo."),
         "{text}"
     );
     assert!(text.contains("Dry run: nothing was changed."), "{text}");
@@ -613,6 +615,7 @@ fn doctor_json_carries_the_toolchain_of_each_check() {
 #[test]
 fn doctor_json_shape() {
     let s = Sandbox::new();
+    s.fake_install("22.12.0");
     let o = s.run(&["doctor", "--json"]);
     // Nothing is set up in a fresh home, so shims/default checks fail.
     assert_eq!(code(&o), 1);

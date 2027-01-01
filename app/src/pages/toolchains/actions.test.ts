@@ -20,6 +20,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
   stage: null,
   seen: [],
   progress: null,
+  step: null,
   logs: [],
   result: null,
   error: null,

@@ -17,6 +17,8 @@ extend-exclude = [
 [default.extend-identifiers]
 # "ANDed" in a doc comment: split by camel case into AN + Ded.
 ANDed = "ANDed"
+# The copy command of NSIS, the installer's script language.
+StrCpy = "StrCpy"
 
 [default.extend-words]
 # Node.js 22 has the LTS codename "Jod" (the CLI and the tests print it); `jod` is a test variable.
@@ -29,3 +31,6 @@ fpr = "fpr"
 dout = "dout"
 # `udpate`: npm accepts this misspelling as an alias of `update`; rigg lists and forwards it.
 udpate = "udpate"
+# `FO_`/`FOF_`: the prefixes of Windows' shell file operation constants (`FO_DELETE`).
+fo = "fo"
+fof = "fof"

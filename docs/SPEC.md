@@ -1,6 +1,6 @@
 # rigg technical specification
 
-> Living document. Status: pre-alpha, nothing released. Sections marked "decide in M0" depend on measurements that have not been taken yet. Update this file whenever a decision changes.
+> Living document. Status: pre-alpha, nothing released. Update this file whenever a decision changes.
 
 ## 1. Goals and non-goals
 
@@ -89,7 +89,7 @@ If the resolved version is not installed, the CLI and shim report it clearly and
 
 ### How it works
 
-`%LOCALAPPDATA%\rigg\shims\` is on the user PATH. It contains one small executable per shimmed command (`node.exe`, `npm.exe`, `npx.exe`, `pnpm.exe`, global CLIs, and so on). Each is a copy (or hard link) of `rigg-shim.exe`; the shim identifies which command it is from its own file name.
+`%LOCALAPPDATA%\rigg\bin\` is on the user PATH. It contains one small executable per shimmed command (`node.exe`, `npm.exe`, `npx.exe`, `pnpm.exe`, global CLIs, and so on). Each is a copy (or hard link) of `rigg-shim.exe`; the shim identifies which command it is from its own file name.
 
 On launch the shim:
 
@@ -187,14 +187,14 @@ rigg\
   versions\
     node\<version>\        extracted Node.js, including its global node_modules
     dotnet\<version>\
-  shims\                   on the user PATH
+  bin\                     the shims; on the user PATH
   cache\                   downloads, release indexes (safe to delete)
   config.toml              global defaults, mirrors, settings
 ```
 
 A version only becomes a folder name when it is a plain name: ASCII letters, digits, `.`, `-` and `+`, starting and ending with a letter or digit, at most 64 characters, and not a Windows device name (`nul`, `con`, `com1`, ...). A version read from a project file, the environment, the command line or a release index that is anything else (`..\x`, `C:\x`, `a/b`) never reaches the file system: a range or alias is matched against the installed folder names instead, and an install, uninstall or refresh with such a value fails with the `invalidSpec` error code.
 
-`RIGG_HOME` may override the base directory. `config.toml` holds the global default version per tool, mirror URLs, parallelism limits, and update channel. Only `config.toml` and `versions\` are user data; `cache\` and `shims\` can be regenerated.
+`RIGG_HOME` may override the base directory. `config.toml` holds the global default version per tool, mirror URLs, parallelism limits, and update channel. Only `config.toml` and `versions\` are user data; `cache\` and `bin\` can be regenerated.
 
 ## 9. Downloads and verification
 
@@ -215,7 +215,7 @@ Inspects PATH (user and machine) and known install locations and reports:
 - Tools from Chocolatey, Scoop, nvm-windows, fnm, Volta, and a stray `C:\Program Files\nodejs`.
 - Shadowing of rigg shims by earlier PATH entries.
 
-For each finding it offers: adopt (import the version into rigg and its global packages), clean up (uninstall or remove the PATH entry, with a preview), or ignore. Anything needing admin is explained rather than attempted.
+For each finding it offers: adopt (import the version into rigg and its global packages), clean up (uninstall or remove the PATH entry, with a preview), or ignore. rigg itself never runs as administrator: it can start an install's own uninstaller after the user confirms, and Windows asks for permission (see `docs/api/move.md`). Anything else needing admin is explained rather than attempted.
 
 ### Project scan
 
@@ -236,6 +236,5 @@ Python, Java, and Go providers, plus macOS and Linux, follow M4.
 ## 12. Open questions
 
 - Exact .NET install location strategy and `DOTNET_ROOT` handling (decide in M3).
-- Whether to ship shims, junction mode, or both by default (decide in M0 from measurements).
 - Code signing for shims and the installer.
 - Auto-update channel and mechanism for the app and the CLI.
