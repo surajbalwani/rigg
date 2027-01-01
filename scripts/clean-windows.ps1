@@ -55,6 +55,18 @@ function Get-UserPath {
 
 function Test-OnPath { (Get-UserPath).Text.Split(';') -contains $bin }
 
+function Expand-With([hashtable]$Vars, [string]$Text) {
+  [regex]::Replace($Text, '%([^%]+)%', { param($m) $v = $Vars[$m.Groups[1].Value]; if ($v) { $v } else { $m.Value } })
+}
+
+# A folder, two levels deep, with where its links go.
+function Show-Folder([string]$Dir) {
+  Write-Host "  $Dir$(if (-not (Test-Path $Dir)) { ' (not there)' })"
+  Get-ChildItem $Dir -Force -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 70 | ForEach-Object {
+    Write-Host "    $($_.FullName.Substring($Dir.Length)) $(if ($_.LinkType) { "[$($_.LinkType) $($_.Target)]" })"
+  }
+}
+
 # What a terminal opened now would get: the variables stored in the registry, and the few that
 # Windows adds. Nothing this job inherited leaks in.
 function Get-NewTerminalVariables {
@@ -65,11 +77,20 @@ function Get-NewTerminalVariables {
     $value = [Environment]::GetEnvironmentVariable($name)
     if ($value) { $vars[$name] = $value }
   }
-  $machine = [Environment]::GetEnvironmentVariables('Machine')
-  $user = [Environment]::GetEnvironmentVariables('User')
-  foreach ($k in $machine.Keys) { $vars[$k] = $machine[$k] }
-  foreach ($k in $user.Keys) { $vars[$k] = $user[$k] }
-  $vars['Path'] = (@($machine['Path'], $user['Path']) | Where-Object { $_ }) -join ';'
+  # Like Windows: plain values first, then the ones with %variables%, and PATH from both.
+  $path = @()
+  $keys = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment'),
+  [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+  foreach ($kind in 'String', 'ExpandString') {
+    foreach ($key in $keys) {
+      foreach ($name in $key.GetValueNames()) {
+        if ($name -eq 'Path' -or $key.GetValueKind($name) -ne $kind) { continue }
+        $vars[$name] = Expand-With $vars $key.GetValue($name, '', 'DoNotExpandEnvironmentNames')
+      }
+    }
+  }
+  foreach ($key in $keys) { $path += Expand-With $vars $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames') }
+  $vars['Path'] = ($path | Where-Object { $_ }) -join ';'
   $vars
 }
 
@@ -382,9 +403,11 @@ function Install-Manager {
       Install-Tool "nvm install $newer"
       Install-Tool "nvm use $newer"
       Install-Tool 'npm install -g cowsay'
-      if ($vars['NVM_HOME']) { Get-ChildItem $vars['NVM_HOME'] | ForEach-Object { Write-Host "    $($_.Name)" } }
-      $folder = $vars['NVM_HOME']
-      return @{ Versions = @($older, $newer); Gone = { -not (Get-Product '*NVM for Windows*') -and -not ($folder -and (Test-Path $folder)) }.GetNewClosure() }
+      $script:nvmFolder = $vars['NVM_HOME']
+      Show-Folder $script:nvmFolder
+      reg query 'HKCU\Software\Author Software' /s 2>$null | ForEach-Object { Write-Host "    $_" }
+      foreach ($v in $older, $newer) { Get-ChildItem $script:nvmFolder -Recurse -Depth 4 -Filter cowsay -Directory | ForEach-Object { Write-Host "    tool: $($_.FullName)" } }
+      return @{ Versions = @($older, $newer); Gone = { -not (Get-Product '*NVM for Windows*') -and -not (Test-Path $script:nvmFolder) } }
     }
     '^volta$' {
       Install-Msi (Get-Download 'https://github.com/volta-cli/volta/releases/download/v2.0.2/volta-2.0.2-windows-x86_64.msi' 'volta.msi')
@@ -439,7 +462,9 @@ function Test-Move {
   Check 'the move works' ($r.Code -eq 0) $r.Code
 
   Title 'Afterwards'
-  Check 'the old one is gone' ([bool](& $manager.Gone))
+  $gone = [bool](& $manager.Gone)
+  Check 'the old one is gone' $gone
+  if (-not $gone -and $script:nvmFolder) { Show-Folder $script:nvmFolder }
   Get-Product '*nvm*', '*fnm*', 'Volta*', 'Node.js*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  still listed: $($_.DisplayName)" }
   $now = (Get-UserPath).Text
   Write-Host "  user PATH: $now"
