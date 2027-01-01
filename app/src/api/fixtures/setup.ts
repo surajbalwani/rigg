@@ -1,10 +1,11 @@
 import type { DoctorCheck, DoctorReport, SetupResult, SetupStatus, Shadow } from '../setup';
 import { SetupCallError } from '../setup';
+import { savePc, storedPc, type FakePc } from './sandbox';
 
 // Browser-dev stand-in for the Rust setup commands (`npm run dev`, tests): a PC that is not set up yet, with
 // the Node.js installer's folder on the machine PATH. apply/undo flip the state in memory.
 
-export const SHIMS_DIR = 'C:\\Users\\you\\AppData\\Local\\rigg\\shims';
+export const SHIMS_DIR = 'C:\\Users\\you\\AppData\\Local\\rigg\\bin';
 export const SHIM_SOURCE = 'C:\\Program Files\\rigg\\rigg-shim.exe';
 export const OLD_USER_PATH = [
   'C:\\Users\\you\\AppData\\Local\\Microsoft\\WindowsApps',
@@ -33,6 +34,10 @@ export interface FakeSetupOptions {
   scale?: number;
   userPath?: string;
   shadows?: Shadow[];
+  /** Already set up: the shims are written and first on the user PATH. */
+  ready?: boolean;
+  /** Told after apply and undo whether the shims folder is on the user PATH. */
+  onPathChange?: (onUserPath: boolean) => void;
 }
 
 export class FakeSetup {
@@ -41,11 +46,17 @@ export class FakeSetup {
   private shimsReady = false;
   private shadows: Shadow[];
   private failure: SetupCallError | null = null;
+  private onPathChange?: (onUserPath: boolean) => void;
 
   constructor(opts: FakeSetupOptions = {}) {
     this.scale = opts.scale ?? 1;
     this.path = opts.userPath ?? OLD_USER_PATH;
     this.shadows = opts.shadows ?? [FIXTURE_SHADOW];
+    this.onPathChange = opts.onPathChange;
+    if (opts.ready) {
+      this.path = `${SHIMS_DIR};${this.path}`;
+      this.shimsReady = true;
+    }
   }
 
   /** The next command rejects with this error once. */
@@ -56,6 +67,37 @@ export class FakeSetup {
   /** Simulates another program editing the user PATH after the preview was shown. */
   editUserPath(next: string): void {
     this.path = next;
+  }
+
+  /** Simulates the user removing (or adding) an install outside the app. */
+  setShadows(next: Shadow[]): void {
+    this.shadows = next;
+  }
+
+  /** rigg's folder is on the pretend user PATH. */
+  onUserPath(): boolean {
+    return splitPath(this.path).some((e) => same(e, SHIMS_DIR));
+  }
+
+  /** What a move does when rigg isn't on PATH yet. */
+  addToPath(): void {
+    if (this.onUserPath()) return;
+    this.path = [SHIMS_DIR, ...splitPath(this.path)].join(';');
+    this.shimsReady = true;
+    this.onPathChange?.(true);
+  }
+
+  /** Stands in for a visit to Windows Settings: the old install is uninstalled, and the window gets focus again. */
+  async openAppsSettings(): Promise<void> {
+    await this.sleep(800);
+    this.maybeFail();
+    this.setShadows([]);
+    window.dispatchEvent(new Event('focus'));
+  }
+
+  /** The browser has no list of addresses, so it searches for the page. */
+  async openInstallPage(toolchain: string): Promise<void> {
+    window.open(`https://duckduckgo.com/?q=${encodeURIComponent(`${toolchain} official download`)}`, '_blank');
   }
 
   private sleep(ms: number): Promise<void> {
@@ -106,6 +148,7 @@ export class FakeSetup {
     this.path = before.userPath.proposed;
     const shimsWritten = before.shims.filter((s) => s.action !== 'up-to-date' || !this.shimsReady).map((s) => s.name);
     this.shimsReady = true;
+    this.onPathChange?.(true);
     return {
       status: this.snapshot(),
       shimsWritten,
@@ -120,6 +163,7 @@ export class FakeSetup {
     if (expected !== this.path) throw stale();
     const before = this.snapshot();
     this.path = before.userPath.afterUndo;
+    this.onPathChange?.(false);
     return {
       status: this.snapshot(),
       shimsWritten: [],
@@ -134,28 +178,28 @@ export class FakeSetup {
     const s = this.snapshot();
     const checks: DoctorCheck[] = [
       s.state === 'ready'
-        ? { id: 'shims', toolchain: null, status: 'ok', message: `Shims are up to date in ${SHIMS_DIR}.`, fix: null }
+        ? { id: 'shims', toolchain: null, status: 'ok', message: "rigg's files are up to date", fix: null }
         : {
             id: 'shims',
             toolchain: null,
             status: 'fail',
-            message: `Shims are not set up in ${SHIMS_DIR}.`,
-            fix: 'Open Set up rigg and confirm.',
+            message: `some of rigg's files are missing: ${SHIM_NAMES.join(', ')}`,
+            fix: 'Open Settings and press Add to PATH.',
           },
       s.userPath.onUserPath
-        ? { id: 'path', toolchain: null, status: 'ok', message: 'The shims folder is on your user PATH.', fix: null }
+        ? { id: 'path', toolchain: null, status: 'ok', message: 'rigg is on your PATH', fix: null }
         : {
             id: 'path',
             toolchain: null,
             status: 'warn',
-            message: 'The shims folder is not on your user PATH yet.',
-            fix: 'Open Set up rigg and confirm.',
+            message: "rigg isn't on your PATH",
+            fix: 'Open Settings and press Add to PATH.',
           },
       ...s.shadowedBy.map<DoctorCheck>((d) => ({
         id: 'shadowing',
         toolchain: d.toolchain,
         status: 'warn',
-        message: `${d.dir} is on the ${d.scope} PATH and comes before rigg's shims.`,
+        message: `Windows finds ${d.dir}\\node.exe before rigg (source: ${d.source})`,
         fix: d.fix,
       })),
       { id: 'config', toolchain: null, status: 'ok', message: 'config.toml is valid.', fix: null },
@@ -181,9 +225,20 @@ const stale = () =>
 
 let fake: FakeSetup | null = null;
 
+/** With developer mode on in the browser, the fake reports the situation that was started. */
+function sandboxOptions(pc: FakePc | null): FakeSetupOptions {
+  const onPathChange = (onPath: boolean) => {
+    if (storedPc()) savePc({ onPath });
+  };
+  if (!pc) return { onPathChange };
+  // Only the Node installer is on the system PATH, which is searched first; nvm's entries come after the shims.
+  const shadows = pc.installs.some((i) => i.kind === 'node-installer') ? [FIXTURE_SHADOW] : [];
+  return { shadows, ready: pc.onPath, onPathChange };
+}
+
 export function getFakeSetup(): FakeSetup {
   if (!fake) {
-    fake = new FakeSetup();
+    fake = new FakeSetup(sandboxOptions(storedPc()));
     (globalThis as { riggFakeSetup?: FakeSetup }).riggFakeSetup = fake;
   }
   return fake;

@@ -158,26 +158,41 @@ pub fn extract_atomic_with(
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
     }
-    // Antivirus scanners sometimes hold new files briefly on Windows; retry the rename.
-    // Unit tests retry without the real-world pause.
-    const RENAME_BACKOFF_MS: u64 = if cfg!(test) { 1 } else { 200 };
-    let mut last = None;
-    for attempt in 0..5 {
-        if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(
-                RENAME_BACKOFF_MS * attempt,
-            ));
-        }
-        match fs::rename(&tmp, final_dir) {
-            Ok(()) => return Ok(()),
-            Err(e) => last = Some(e),
-        }
-    }
-    let _ = fs::remove_dir_all(&tmp);
-    Err(Error::Io {
-        path: final_dir.to_path_buf(),
-        source: last.unwrap_or_else(|| io::Error::other("rename failed")),
+    rename_patiently(&tmp, final_dir).map_err(|e| {
+        let _ = fs::remove_dir_all(&tmp);
+        io_err(final_dir)(e)
     })
+}
+
+/// Rename a folder whose files were just written. Antivirus scanners sometimes hold new files
+/// briefly on Windows, which makes the rename fail, so it is tried a few times.
+pub(crate) fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+    // Unit tests retry without the real-world pause.
+    const BACKOFF_MS: u64 = if cfg!(test) { 1 } else { 200 };
+    let mut result = fs::rename(from, to);
+    for attempt in 1..5 {
+        if result.is_ok() {
+            break;
+        }
+        #[cfg(test)]
+        BEFORE_RETRY.with_borrow_mut(|f| f());
+        std::thread::sleep(std::time::Duration::from_millis(BACKOFF_MS * attempt));
+        result = fs::rename(from, to);
+    }
+    result
+}
+
+#[cfg(test)]
+thread_local! {
+    static BEFORE_RETRY: std::cell::RefCell<Box<dyn FnMut()>> =
+        std::cell::RefCell::new(Box::new(|| {}));
+}
+
+/// Run `f` on this thread before each retry of [`rename_patiently`], so a test can let go of a
+/// file at exactly that moment.
+#[cfg(test)]
+pub(crate) fn before_retry(f: impl FnMut() + 'static) {
+    BEFORE_RETRY.set(Box::new(f));
 }
 
 #[cfg(test)]

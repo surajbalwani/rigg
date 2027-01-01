@@ -7,6 +7,7 @@
   --color-chrome: #0b0f0e;
   --color-surface: #0e1211;
   --color-raised: #111715;
+  --color-selected: #1d2522; /* the one background for anything selected */
   --color-line: #161e1b;
   --color-line-2: #1a221f;
   --color-line-3: #222b28;

@@ -9,7 +9,7 @@ export type SetupState =
   | 'needs-repair' // on the user PATH, but a shim is missing or outdated
   | 'ready'; // on the user PATH and every shim up to date (may still be shadowed)
 
-export type ShimAction = 'create' | 'update' | 'up-to-date';
+export type ShimAction = 'create' | 'update' | 'remove' | 'up-to-date';
 
 export interface Shadow {
   toolchain: ToolchainId;
@@ -121,6 +121,18 @@ export async function applySetup(expectedUserPath: string): Promise<SetupResult>
 export async function undoSetup(expectedUserPath: string): Promise<SetupResult> {
   if (isTauri()) return call('undo_setup', { expectedUserPath });
   return fake(() => getFakeSetup().undo(expectedUserPath));
+}
+
+/** Opens the Windows page where the user can uninstall a program. */
+export async function openAppsSettings(): Promise<void> {
+  if (isTauri()) return call('open_apps_settings');
+  return fake(() => getFakeSetup().openAppsSettings());
+}
+
+/** Opens a toolchain's official download page in the browser. Rust knows the addresses. */
+export async function openInstallPage(toolchain: ToolchainId): Promise<void> {
+  if (isTauri()) return call('open_install_page', { toolchain });
+  return fake(() => getFakeSetup().openInstallPage(toolchain));
 }
 
 export async function runDoctor(): Promise<DoctorReport> {

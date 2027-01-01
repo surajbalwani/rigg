@@ -208,8 +208,95 @@ pub(crate) fn install_node_cancellable(
     opts: DownloadOptions,
     verify_signature: &SignatureCheck,
     cancel: &CancelToken,
+    progress: impl FnMut(Progress),
+) -> Result<InstalledVersion> {
+    install_node_into(
+        base_url,
+        arch,
+        spec,
+        home,
+        None,
+        opts,
+        verify_signature,
+        cancel,
+        progress,
+    )
+}
+
+/// An install that keeps its downloads (index, signed sums and archive) in `keep`, so the
+/// same version can be installed again without the internet. The signature and the hash are
+/// checked every time, wherever the files came from. Developer mode's `sandbox_add` uses it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn install_node_keeping(
+    base_url: &str,
+    arch: &str,
+    spec: &str,
+    home: &Path,
+    keep: &Path,
+    opts: DownloadOptions,
+    verify_signature: &SignatureCheck,
+    progress: impl FnMut(Progress),
+) -> Result<InstalledVersion> {
+    install_node_into(
+        base_url,
+        arch,
+        spec,
+        home,
+        Some(keep),
+        opts,
+        verify_signature,
+        &CancelToken::new(),
+        progress,
+    )
+}
+
+/// The signed checksum list of `tag`, checked: `(text, key that signed it)`. With `keep`, a
+/// copy that still verifies is used instead of fetching, and only verified ones are kept.
+fn signed_sums(
+    agent: &ureq::Agent,
+    base: &str,
+    tag: &str,
+    keep: Option<&Path>,
+    verify_signature: &SignatureCheck,
+) -> Result<(Vec<u8>, String)> {
+    let kept = keep.map(|dir| {
+        (
+            dir.join(format!("SHASUMS256-{tag}.txt")),
+            dir.join(format!("SHASUMS256-{tag}.txt.sig")),
+        )
+    });
+    if let Some((sums, sig)) = &kept
+        && let (Ok(sums), Ok(sig)) = (std::fs::read(sums), std::fs::read(sig))
+        && let Ok(signed_by) = verify_signature(&sums, &sig)
+    {
+        return Ok((sums, signed_by));
+    }
+    let sums_url = format!("{base}/{tag}/SHASUMS256.txt");
+    let sums = http::get_bytes(agent, &sums_url, 1024 * 1024)?;
+    let sig = http::get_bytes(agent, &format!("{sums_url}.sig"), 64 * 1024)?;
+    let signed_by = verify_signature(&sums, &sig)?;
+    if let Some((sums_file, sig_file)) = kept {
+        // Only a cache: failing to write it just means fetching again next time.
+        let _ = std::fs::write(sums_file, &sums).and_then(|()| std::fs::write(sig_file, &sig));
+    }
+    Ok((sums, signed_by))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn install_node_into(
+    base_url: &str,
+    arch: &str,
+    spec: &str,
+    home: &Path,
+    keep: Option<&Path>,
+    opts: DownloadOptions,
+    verify_signature: &SignatureCheck,
+    cancel: &CancelToken,
     mut progress: impl FnMut(Progress),
 ) -> Result<InstalledVersion> {
+    let downloads = keep
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| cache_dir(home));
     let base = base_url.trim_end_matches('/');
     let agent = http::agent();
     let mut timings = Timings::default();
@@ -225,7 +312,7 @@ pub(crate) fn install_node_cancellable(
     cancel.check()?;
     report(Stage::FetchingIndex, 0, 0);
     let t = Instant::now();
-    let index = fetch_index(&agent, base, home)?;
+    let index = fetch_index_in(&agent, base, &downloads)?;
     timings.index = t.elapsed();
     cancel.check()?;
 
@@ -256,10 +343,7 @@ pub(crate) fn install_node_cancellable(
     // 2. Signed checksum list.
     report(Stage::VerifyingSignature, 0, 0);
     let t = Instant::now();
-    let sums_url = format!("{base}/{tag}/SHASUMS256.txt");
-    let sums = http::get_bytes(&agent, &sums_url, 1024 * 1024)?;
-    let sig = http::get_bytes(&agent, &format!("{sums_url}.sig"), 64 * 1024)?;
-    let signed_by = verify_signature(&sums, &sig)?;
+    let (sums, signed_by) = signed_sums(&agent, base, &tag, keep, verify_signature)?;
     let sums_text = std::str::from_utf8(&sums)
         .map_err(|_| Error::Verification("SHASUMS256.txt is not valid UTF-8".into()))?;
     let file_name = format!("node-{tag}-win-{arch}.zip");
@@ -268,7 +352,7 @@ pub(crate) fn install_node_cancellable(
     cancel.check()?;
 
     // 3. Archive: reuse a cached copy only if it hashes correctly, else download.
-    let zip_path = cache_dir(home).join(&file_name);
+    let zip_path = downloads.join(&file_name);
     let mut strategy = None;
     let mut cached_ok = false;
     if zip_path.is_file() {
@@ -314,14 +398,18 @@ pub(crate) fn install_node_cancellable(
             &mut |done, total| report(Stage::Extracting, done, total),
         )
     });
-    if let Err(Error::Cancelled) = extracted {
+    if let Err(Error::Cancelled) = extracted
+        && keep.is_none()
+    {
         let _ = std::fs::remove_file(&zip_path);
     }
     extracted?;
     timings.extract = t.elapsed();
     // The archive is only a download cache for an interrupted install; once extracted it is
     // 30+ MB of dead weight.
-    let _ = std::fs::remove_file(&zip_path);
+    if keep.is_none() {
+        let _ = std::fs::remove_file(&zip_path);
+    }
 
     report(Stage::Done, archive_bytes, archive_bytes);
     Ok(InstalledVersion {
@@ -344,14 +432,19 @@ const LEGACY_INDEX_CACHE: &str = "node-index.json";
 /// Fetch `index.json`, caching it as `cache\index.json`; falls back to the cached copy when
 /// offline (the legacy `node-index.json` is used if it is all there is, and deleted on the
 /// next successful fetch).
+#[cfg(test)]
 fn fetch_index(agent: &ureq::Agent, base: &str, home: &Path) -> Result<Vec<NodeRelease>> {
-    let dir = cache_dir(home);
+    fetch_index_in(agent, base, &cache_dir(home))
+}
+
+/// [`fetch_index`] with the cache folder given.
+fn fetch_index_in(agent: &ureq::Agent, base: &str, dir: &Path) -> Result<Vec<NodeRelease>> {
     let cache = dir.join(INDEX_CACHE);
     let legacy = dir.join(LEGACY_INDEX_CACHE);
     match http::get_bytes(agent, &format!("{base}/index.json"), 16 * 1024 * 1024) {
         Ok(body) => {
             let parsed = index::parse_index(&body)?;
-            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::create_dir_all(dir);
             if std::fs::write(&cache, &body).is_ok() {
                 let _ = std::fs::remove_file(&legacy);
             }
@@ -379,7 +472,9 @@ pub fn check_archive_hash(path: &Path, expected: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::testutil::{Reply, TestServer, make_zip, pseudo_random, serve, serve_with};
+    use super::testutil::{
+        DEAD_URL, Reply, TestServer, make_zip, pseudo_random, serve, serve_with,
+    };
     use super::*;
     use std::path::Path;
 
@@ -1020,6 +1115,126 @@ mod tests {
         assert!(!home.path().join("escape.txt").exists());
     }
 
+    // ---------------------------------------------------------------- keeping the archive (developer mode)
+
+    fn keeping(base: &str, home: &Path, keep: &Path) -> Result<InstalledVersion> {
+        install_node_keeping(
+            base,
+            "x64",
+            "1.2.3",
+            home,
+            keep,
+            DownloadOptions::default(),
+            &accept_any,
+            |_| {},
+        )
+    }
+
+    #[test]
+    fn a_kept_archive_installs_again_with_no_internet() {
+        let dist = Dist::new("x64");
+        let t = tempfile::tempdir().unwrap();
+        let keep = t.path().join("cache");
+        let url = {
+            let srv = dist.serve();
+            keeping(&srv.url, &t.path().join("a"), &keep).unwrap();
+            srv.url.clone()
+        };
+        assert!(keep.join("node-v1.2.3-win-x64.zip").is_file());
+        assert!(keep.join("index.json").is_file());
+        // The server is gone: everything comes from the kept folder, still verified.
+        let v = keeping(&url, &t.path().join("b"), &keep).unwrap();
+        assert_eq!(std::fs::read(v.dir.join("node.exe")).unwrap(), b"EXE");
+        assert_eq!(v.signed_by.as_deref(), Some("test-key"));
+        assert!(!t.path().join("b").join("cache").exists());
+    }
+
+    #[test]
+    fn kept_sums_are_not_fetched_again_and_are_still_checked() {
+        let dist = Dist::new("x64");
+        let srv = dist.serve();
+        let t = tempfile::tempdir().unwrap();
+        let keep = t.path().join("cache");
+        keeping(&srv.url, &t.path().join("a"), &keep).unwrap();
+        keeping(&srv.url, &t.path().join("b"), &keep).unwrap();
+        assert_eq!(srv.count("GET", &format!("/{TAG}/SHASUMS256.txt")), 1);
+        assert_eq!(
+            srv.count("GET", &format!("/{TAG}/node-{TAG}-win-x64.zip")),
+            1
+        );
+        // A failing signature check is never skipped for kept files.
+        let e = install_node_keeping(
+            &srv.url,
+            "x64",
+            "1.2.3",
+            &t.path().join("c"),
+            &keep,
+            DownloadOptions::default(),
+            &|_, _| Err(Error::Verification("bad signature".into())),
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(e, Error::Verification(_)), "{e}");
+    }
+
+    #[test]
+    fn damaged_kept_files_are_fetched_again_and_unverified_sums_are_not_kept() {
+        let dist = Dist::new("x64");
+        let srv = dist.serve();
+        let t = tempfile::tempdir().unwrap();
+        let keep = t.path().join("cache");
+        let reject: &SignatureCheck = &|_, _| Err(Error::Verification("no".into()));
+        assert!(
+            install_node_keeping(
+                &srv.url,
+                "x64",
+                "1.2.3",
+                &t.path().join("a"),
+                &keep,
+                DownloadOptions::default(),
+                reject,
+                |_| {},
+            )
+            .is_err()
+        );
+        assert!(!keep.join("SHASUMS256-v1.2.3.txt").exists());
+        keeping(&srv.url, &t.path().join("b"), &keep).unwrap();
+        std::fs::write(keep.join("SHASUMS256-v1.2.3.txt"), [0xff]).unwrap();
+        std::fs::write(keep.join("node-v1.2.3-win-x64.zip"), b"damaged").unwrap();
+        // Like the real check, this one refuses a changed file.
+        let strict: &SignatureCheck = &|sums, _| match sums {
+            [0xff] => Err(Error::Verification("changed".into())),
+            _ => Ok("test-key".into()),
+        };
+        install_node_keeping(
+            &srv.url,
+            "x64",
+            "1.2.3",
+            &t.path().join("c"),
+            &keep,
+            DownloadOptions::default(),
+            strict,
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(srv.count("GET", &format!("/{TAG}/SHASUMS256.txt")), 3);
+        assert_eq!(
+            srv.count("GET", &format!("/{TAG}/node-{TAG}-win-x64.zip")),
+            2
+        );
+    }
+
+    #[test]
+    fn nothing_kept_and_no_internet_is_a_download_error() {
+        let t = tempfile::tempdir().unwrap();
+        let url = {
+            let srv = Dist::new("x64").serve();
+            srv.url.clone()
+        };
+        let e = keeping(&url, &t.path().join("a"), &t.path().join("cache")).unwrap_err();
+        assert!(matches!(e, Error::Download(_)), "{e}");
+    }
+
     // ---------------------------------------------------------------- release index fetching
 
     #[test]
@@ -1051,13 +1266,10 @@ mod tests {
     #[test]
     fn unreachable_server_uses_the_cache_or_fails_cleanly() {
         // A port nobody listens on.
-        let dead = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            format!("http://{}", l.local_addr().unwrap())
-        };
+        let dead = DEAD_URL;
         let home = tempfile::tempdir().unwrap();
         let agent = http::agent();
-        let err = fetch_index(&agent, &dead, home.path()).unwrap_err();
+        let err = fetch_index(&agent, dead, home.path()).unwrap_err();
         assert!(matches!(err, Error::Download(_)), "{err}");
 
         std::fs::create_dir_all(home.path().join("cache")).unwrap();
@@ -1066,7 +1278,7 @@ mod tests {
             br#"[{"version":"v1.0.0","date":"2025-01-01","files":[],"lts":false}]"#,
         )
         .unwrap();
-        let idx = fetch_index(&agent, &dead, home.path()).unwrap();
+        let idx = fetch_index(&agent, dead, home.path()).unwrap();
         assert_eq!(idx[0].version, "v1.0.0");
     }
 
@@ -1141,11 +1353,7 @@ mod tests {
         std::fs::write(cache.join("node-index.json"), &index).unwrap();
 
         // Offline: the legacy copy is still readable.
-        let dead = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            format!("http://{}", l.local_addr().unwrap())
-        };
-        let idx = fetch_index(&http::agent(), &dead, home.path()).unwrap();
+        let idx = fetch_index(&http::agent(), DEAD_URL, home.path()).unwrap();
         assert_eq!(idx.len(), 4);
         assert!(!cache.join("index.json").exists());
 

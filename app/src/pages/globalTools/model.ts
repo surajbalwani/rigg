@@ -7,6 +7,7 @@ import type {
   ToolSource,
 } from '../../api/globalTools';
 import type { ToolchainId } from '../../api/toolchains';
+import { APP_NAME } from '../../brand';
 
 export type RowStatus = 'none' | 'installed' | 'update' | 'outside';
 // The main list only ever shows what the user has, so there is no "not installed" filter.
@@ -41,7 +42,7 @@ export const ECOSYSTEM: Record<Ecosystem, (typeof ECOSYSTEMS)[number]> = Object.
 ) as Record<Ecosystem, (typeof ECOSYSTEMS)[number]>;
 
 export const SOURCE_LABEL: Record<ToolSource, string> = {
-  rigg: 'rigg',
+  rigg: APP_NAME,
   'node-installer': 'Node.js installer',
   'npm-global': 'npm -g',
   'nvm-windows': 'nvm-windows',
@@ -98,7 +99,7 @@ export function deriveRows(report: GlobalToolsReport, updates: PackageUpdate[] |
         // npm's own global folder (%APPDATA%\npm) is not inside any Node version; only globals
         // reached through rigg (or another per-version manager) live under the active Node.
         else if (tool.kind === 'npm-global' && tool.source === 'npm-global')
-          notes.push("In npm's global folder, outside rigg");
+          notes.push(`In npm's global folder, outside ${APP_NAME}`);
         else if (tool.kind === 'npm-global' && nodeVersion) notes.push(`Installed under Node ${nodeVersion}`);
       }
       if (!tool.inCatalog && tool.ecosystem === 'npm') notes.unshift('Found on PATH');

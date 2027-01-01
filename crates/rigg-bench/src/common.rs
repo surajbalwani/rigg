@@ -1,5 +1,6 @@
 //! Shared helpers: layout, setup, junction-safe cleanup, process running, stats.
 
+use rigg_core::paths::shims_dir_in;
 use rigg_core::platform::{create_junction, remove_junction};
 use std::io::Read;
 use std::os::windows::fs::MetadataExt;
@@ -71,7 +72,7 @@ impl Layout {
         self.bin_dir.join("rigg-bench-noop.exe")
     }
     pub fn shim(&self, home: &Path, tool: &str) -> PathBuf {
-        home.join("shims").join(format!("{tool}.exe"))
+        shims_dir_in(home).join(format!("{tool}.exe"))
     }
     /// A command running a shim with RIGG_HOME set, in the work dir.
     pub fn shim_cmd(&self, home: &Path, tool: &str) -> Command {
@@ -172,7 +173,7 @@ pub fn setup(l: &Layout, opts: &SetupOpts) -> Result<String, String> {
     let shim_src = opts.shim.clone().unwrap_or_else(|| l.default_shim());
     for d in [
         &l.work,
-        &l.home.join("shims"),
+        &shims_dir_in(&l.home),
         &l.home.join("versions").join("node"),
     ] {
         std::fs::create_dir_all(d).map_err(|e| io(d, e))?;
@@ -191,7 +192,7 @@ pub fn setup(l: &Layout, opts: &SetupOpts) -> Result<String, String> {
     // No-op "node" for measuring the shim's own overhead.
     let noop_dir = l.home_noop.join("versions").join("node").join(NOOP_VERSION);
     std::fs::create_dir_all(&noop_dir).map_err(|e| io(&noop_dir, e))?;
-    std::fs::create_dir_all(l.home_noop.join("shims")).map_err(|e| io(&l.home_noop, e))?;
+    std::fs::create_dir_all(shims_dir_in(&l.home_noop)).map_err(|e| io(&l.home_noop, e))?;
     copy(&l.noop_exe(), &noop_dir.join("node.exe"))?;
     let cfg = l.home_noop.join("config.toml");
     std::fs::write(&cfg, format!("[defaults]\nnode = \"{NOOP_VERSION}\"\n"))
@@ -341,7 +342,7 @@ mod tests {
         assert!(l.noop_exe().ends_with("rigg-bench-noop.exe"));
         assert_eq!(
             l.shim(Path::new("H"), "node"),
-            Path::new("H").join("shims").join("node.exe")
+            Path::new("H").join("bin").join("node.exe")
         );
         let cmd = l.shim_cmd(Path::new("H"), "npm");
         assert!(cmd.get_program().to_string_lossy().ends_with("npm.exe"));

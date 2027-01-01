@@ -154,7 +154,7 @@ impl PathStore for MemoryPathStore {
 /// Everything setup and doctor read from the machine, injectable for tests.
 pub struct SetupEnv<'a> {
     pub store: &'a dyn PathStore,
-    /// The rigg home (`<home>\shims`, `<home>\config.toml`, ...).
+    /// The rigg home (`<home>\bin`, `<home>\config.toml`, ...).
     pub home: &'a Path,
     /// `rigg-shim.exe` next to the running exe, if it exists.
     pub shim_source: Option<&'a Path>,
@@ -168,7 +168,7 @@ pub struct SetupEnv<'a> {
 
 impl SetupEnv<'_> {
     pub fn shims_dir(&self) -> PathBuf {
-        self.home.join("shims")
+        crate::paths::shims_dir_in(self.home)
     }
 
     fn env_nonempty(&self, key: &str) -> Option<String> {
@@ -177,12 +177,17 @@ impl SetupEnv<'_> {
 }
 
 /// Run `f` against the real machine: the real registry, home, filesystem and environment.
+/// In developer mode "the machine" is the sandbox: its `machine.json` is the registry.
 pub fn with_real_env<R>(f: impl FnOnce(&SetupEnv<'_>) -> R) -> Result<R, SetupError> {
     let home = paths::home()?;
     let src = shims::shim_source().ok();
     let process_path = std::env::var("PATH").unwrap_or_default();
+    let sandbox = crate::sandbox::active().map(crate::sandbox::SandboxStore);
     let env = SetupEnv {
-        store: &RealPathStore,
+        store: match &sandbox {
+            Some(store) => store,
+            None => &RealPathStore,
+        },
         home: &home,
         shim_source: src.as_deref(),
         exists: &|p| p.is_file(),
@@ -210,6 +215,8 @@ pub enum SetupState {
 pub enum ShimPlanAction {
     Create,
     Update,
+    /// There, and it should not be: rigg has no Node.js version to run.
+    Remove,
     UpToDate,
 }
 
@@ -430,9 +437,11 @@ pub(crate) fn shadows_for(env: &SetupEnv<'_>, user_path: &str) -> Vec<Shadow> {
         nvm_home: nvm_home.as_deref(),
         nvm_symlink: nvm_symlink.as_deref(),
     };
+    // Installers write entries such as `%NVM_SYMLINK%`.
+    let expand = |path: &str| crate::sandbox::expand(path, &|name| (env.env)(name));
     find_shadows(
-        &machine,
-        user_path,
+        &expand(&machine),
+        &expand(user_path),
         &dir.to_string_lossy(),
         env.home,
         env.exists,
@@ -462,18 +471,15 @@ pub fn configured_defaults(home: &Path) -> BTreeMap<String, String> {
 
 // ---------------------------------------------------------------------------- operations
 
-fn no_shim_source(env: &SetupEnv<'_>) -> SetupError {
+fn no_shim_source() -> SetupError {
     SetupError {
         code: SetupErrorCode::NoShimSource,
         message: format!("{} was not found next to rigg", shims::SHIM_SOURCE_NAME),
-        hint: Some(format!(
-            "Reinstall rigg, or build it with `cargo build -p rigg-shim` (setup would write shims into {}).",
-            env.shims_dir().display()
-        )),
+        hint: Some(shims::MISSING_SOURCE_HINT.into()),
     }
 }
 
-fn read_user(env: &SetupEnv<'_>) -> Result<String, SetupError> {
+pub(crate) fn read_user(env: &SetupEnv<'_>) -> Result<String, SetupError> {
     Ok(env.store.read_user()?.unwrap_or_default())
 }
 
@@ -483,7 +489,17 @@ pub fn status(env: &SetupEnv<'_>) -> Result<SetupStatus, SetupError> {
     let dir_str = dir.to_string_lossy().into_owned();
     let current = read_user(env)?;
 
+    let wanted = shims::wanted(env.home);
     let shim_list: Vec<ShimStatus> = match env.shim_source {
+        _ if !wanted => shims::SHIM_TOOLS
+            .iter()
+            .map(|t| shims::shim_file_name(t))
+            .filter(|name| (env.exists)(&dir.join(name)))
+            .map(|name| ShimStatus {
+                name,
+                action: ShimPlanAction::Remove,
+            })
+            .collect(),
         Some(src) => shims::plan(src, &dir)?
             .into_iter()
             .map(|(name, a)| ShimStatus {
@@ -512,7 +528,7 @@ pub fn status(env: &SetupEnv<'_>) -> Result<SetupStatus, SetupError> {
     let after_undo = platform::remove_path_entry(&current, &dir_str);
     let state = if !on_user_path {
         SetupState::NotSetUp
-    } else if env.shim_source.is_none()
+    } else if (wanted && env.shim_source.is_none())
         || shim_list
             .iter()
             .any(|s| s.action != ShimPlanAction::UpToDate)
@@ -559,16 +575,26 @@ pub fn apply(env: &SetupEnv<'_>, expected_user_path: &str) -> Result<SetupResult
     if current != expected_user_path {
         return Err(stale(expected_user_path, &current));
     }
-    let src = env.shim_source.ok_or_else(|| no_shim_source(env))?;
+    let src = env.shim_source.ok_or_else(no_shim_source)?;
     let dir = env.shims_dir();
     let dir_str = dir.to_string_lossy().into_owned();
 
     // Shims first, so the PATH never points at an empty directory.
-    let written: Vec<String> = shims::install(src, &dir)?
-        .into_iter()
-        .filter(|(_, a)| *a != shims::ShimAction::UpToDate)
-        .map(|(n, _)| n)
-        .collect();
+    let written: Vec<String> = if shims::wanted(env.home) {
+        shims::install(src, &dir)?
+            .into_iter()
+            .filter(|(_, a)| *a != shims::ShimAction::UpToDate)
+            .map(|(n, _)| n)
+            .collect()
+    } else {
+        // The folder is there before the PATH names it; `node` comes with the first version.
+        std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
+            path: dir.clone(),
+            source,
+        })?;
+        shims::remove_all(&dir)?;
+        Vec::new()
+    };
 
     let proposed = platform::prepend_path_entry(&current, &dir_str);
     let path_changed = proposed != current;
@@ -645,7 +671,8 @@ mod tests {
         fn new(user: Option<&str>, machine: Option<&str>) -> Rig {
             let t = tempfile::tempdir().unwrap();
             let home = t.path().join("home");
-            std::fs::create_dir_all(&home).unwrap();
+            // Most tests are about a rigg that has a Node.js version.
+            std::fs::create_dir_all(home.join("versions").join("node").join("22.0.0")).unwrap();
             let src = t.path().join(shims::SHIM_SOURCE_NAME);
             std::fs::write(&src, b"shim v1").unwrap();
             Rig {
@@ -659,7 +686,7 @@ mod tests {
         }
 
         fn shims(&self) -> PathBuf {
-            self.home.join("shims")
+            self.home.join("bin")
         }
         fn shims_str(&self) -> String {
             self.shims().to_string_lossy().into_owned()
@@ -837,6 +864,27 @@ mod tests {
     }
 
     #[test]
+    fn variables_in_path_entries_are_expanded_when_looking_for_shadows() {
+        let r = Rig::new(None, None);
+        let node = Path::new(r"C:\nvm4w\nodejs").join(shims::shim_file_name("node"));
+        let store = MemoryPathStore::new(Some("%NVM_SYMLINK%;%UNKNOWN%"), None);
+        let shadows = shadows_for(
+            &SetupEnv {
+                store: &store,
+                home: &r.home,
+                shim_source: None,
+                exists: &|p| p == node,
+                process_path: "",
+                env: &|k| (k == "NVM_SYMLINK").then(|| r"C:\nvm4w\nodejs".to_string()),
+            },
+            "%NVM_SYMLINK%;%UNKNOWN%",
+        );
+        assert_eq!(shadows.len(), 1, "{shadows:?}");
+        assert_eq!(shadows[0].dir, r"C:\nvm4w\nodejs");
+        assert_eq!(shadows[0].source, InstallSource::NvmWindows);
+    }
+
+    #[test]
     fn a_failing_machine_path_read_means_no_shadow_info_not_an_error() {
         let r = Rig::new(None, Some(MACHINE_NODE)).with_node_in(MACHINE_NODE);
         r.store.fail_read_machine();
@@ -846,7 +894,7 @@ mod tests {
     #[test]
     fn shadow_walk_rules() {
         let home = Path::new(r"C:\Users\me\AppData\Local\rigg");
-        let shims_dir = r"C:\Users\me\AppData\Local\rigg\shims";
+        let shims_dir = r"C:\Users\me\AppData\Local\rigg\bin";
         let nodes: HashSet<PathBuf> = [
             r"C:\Program Files\nodejs",
             r"C:\Users\me\AppData\Local\rigg\versions\node\22.1.0",
@@ -984,6 +1032,45 @@ mod tests {
         let e = r.run(true, status).unwrap_err();
         assert_eq!(e.code, SetupErrorCode::Io);
         assert!(e.message.contains(shims::SHIM_SOURCE_NAME), "{e}");
+    }
+
+    // ------------------------------------------------------------------ no version yet
+
+    fn without_a_version(r: &Rig) {
+        std::fs::remove_dir_all(r.home.join("versions")).unwrap();
+    }
+
+    #[test]
+    fn without_a_node_version_setup_makes_the_folder_and_path_but_no_node() {
+        let r = Rig::new(Some(r"C:\a"), None);
+        without_a_version(&r);
+        assert!(r.status().shims.is_empty(), "no file should be there");
+        let res = r.apply().unwrap();
+        assert!(res.shims_written.is_empty());
+        assert!(res.path_changed);
+        assert!(r.shims().is_dir());
+        for n in ["node.exe", "npm.exe", "npx.exe"] {
+            assert!(!r.shims().join(n).exists(), "{n}");
+        }
+        assert_eq!(res.status.state, SetupState::Ready);
+    }
+
+    #[test]
+    fn left_over_node_files_are_listed_for_removal_and_repair_removes_them() {
+        let r = Rig::new(None, None);
+        r.apply().unwrap();
+        without_a_version(&r);
+        let s = r.status();
+        assert_eq!(s.state, SetupState::NeedsRepair);
+        assert_eq!(actions(&s), vec![ShimPlanAction::Remove; 3]);
+        assert_eq!(
+            serde_json::to_value(ShimPlanAction::Remove).unwrap(),
+            "remove"
+        );
+        let res = r.apply().unwrap();
+        assert_eq!(res.status.state, SetupState::Ready);
+        assert!(res.status.shims.is_empty());
+        assert!(!r.shims().join("node.exe").exists());
     }
 
     // ------------------------------------------------------------------ apply
@@ -1254,7 +1341,8 @@ mod tests {
     fn real_status_is_read_only_and_well_formed() {
         // Uses the real registry (read-only) with a temp RIGG_HOME-independent path.
         if let Ok(s) = real_status() {
-            assert_eq!(s.shims.len(), 3);
+            // None, when this machine's rigg has no Node.js version.
+            assert!(s.shims.len() <= 3);
         }
     }
 

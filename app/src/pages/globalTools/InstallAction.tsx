@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import type { ToolReport } from '../../api/globalTools';
 import { useJobs } from '../../state/jobs';
+import ActionButton from '../../components/ActionButton';
 import { ECOSYSTEM } from './model';
 import { activeGlobalJob } from './npmGlobals';
+import { APP_NAME } from '../../brand';
 
 type Target = Pick<ToolReport, 'name' | 'package' | 'ecosystem'>;
 
@@ -28,7 +30,7 @@ export default function InstallAction({ tool, nodeVersion }: { tool: Target; nod
     );
   }
   if (nodeVersion === null) {
-    return <span className="text-right text-[12px] text-muted">Needs a Node version installed by rigg</span>;
+    return <span className="text-right text-[12px] text-muted">Needs a Node version installed by {APP_NAME}</span>;
   }
 
   const pkg: string = tool.package ?? '';
@@ -46,8 +48,7 @@ export default function InstallAction({ tool, nodeVersion }: { tool: Target; nod
   };
 
   return (
-    <button
-      type="button"
+    <ActionButton
       disabled={busy}
       aria-label={
         busy ? `Installing ${tool.name} into Node v${nodeVersion}` : `Install ${tool.name} into Node v${nodeVersion}`
@@ -56,6 +57,6 @@ export default function InstallAction({ tool, nodeVersion }: { tool: Target; nod
       className={BUTTON}
     >
       {busy ? 'Installing…' : `Install into Node v${nodeVersion}`}
-    </button>
+    </ActionButton>
   );
 }

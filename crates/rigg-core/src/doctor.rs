@@ -80,12 +80,34 @@ fn under(path: &Path, dir: &Path) -> bool {
 fn check_shims(env: &SetupEnv<'_>) -> DoctorCheck {
     use CheckStatus::{Fail, Warn};
     let dir = env.shims_dir();
+    if !shims::wanted(env.home) {
+        let there = shims::SHIM_TOOLS
+            .iter()
+            .any(|t| dir.join(shims::shim_file_name(t)).is_file());
+        return if there {
+            check(
+                "shims",
+                None,
+                Warn,
+                "rigg has no Node.js, but its node files are still there",
+                Some("Run: rigg setup"),
+            )
+        } else {
+            check(
+                "shims",
+                None,
+                OK,
+                "rigg has no Node.js yet, so it leaves `node` alone",
+                None,
+            )
+        };
+    }
     if !dir.is_dir() {
         return check(
             "shims",
             None,
             Fail,
-            format!("shims directory {} does not exist", dir.display()),
+            format!("rigg's folder {} does not exist", dir.display()),
             Some("Run: rigg setup"),
         );
     }
@@ -99,7 +121,7 @@ fn check_shims(env: &SetupEnv<'_>) -> DoctorCheck {
             "shims",
             None,
             Fail,
-            format!("missing shims: {}", missing.join(", ")),
+            format!("some of rigg's files are missing: {}", missing.join(", ")),
             Some("Run: rigg setup"),
         );
     }
@@ -108,21 +130,15 @@ fn check_shims(env: &SetupEnv<'_>) -> DoctorCheck {
             "shims",
             None,
             Warn,
-            "shims are out of date",
+            "some of rigg's files are out of date",
             Some("Run: rigg setup"),
         ),
-        Some(Ok(_)) => check(
-            "shims",
-            None,
-            OK,
-            "node, npm and npx shims are up to date",
-            None,
-        ),
+        Some(Ok(_)) => check("shims", None, OK, "rigg's files are up to date", None),
         _ => check(
             "shims",
             None,
             OK,
-            "node, npm and npx shims are present (could not compare with rigg-shim.exe)",
+            "rigg's files are there (could not check whether they are up to date: rigg-shim.exe is missing)",
             None,
         ),
     }
@@ -148,7 +164,7 @@ fn check_path(env: &SetupEnv<'_>) -> DoctorCheck {
                     "path",
                     None,
                     Fail,
-                    "the shims directory is not on the user PATH",
+                    "rigg isn't on your PATH",
                     Some("Run: rigg setup"),
                 )
             } else if !in_process {
@@ -156,17 +172,11 @@ fn check_path(env: &SetupEnv<'_>) -> DoctorCheck {
                     "path",
                     None,
                     Warn,
-                    "the shims directory is on the user PATH but not in this terminal's PATH",
+                    "rigg is on your PATH, but not in this terminal yet",
                     Some("Open a new terminal"),
                 )
             } else {
-                check(
-                    "path",
-                    None,
-                    OK,
-                    "the shims directory is on the user PATH",
-                    None,
-                )
+                check("path", None, OK, "rigg is on your PATH", None)
             }
         }
     }
@@ -225,7 +235,7 @@ fn check_shadowing(env: &SetupEnv<'_>) -> Vec<DoctorCheck> {
                 s.dir
             ),
             ShadowScope::User => {
-                format!("{} comes before the rigg shims on the user PATH", s.dir)
+                format!("{} comes before rigg on the user PATH", s.dir)
             }
         };
         format!(
@@ -245,7 +255,7 @@ fn check_shadowing(env: &SetupEnv<'_>) -> Vec<DoctorCheck> {
                 "shadowing",
                 n,
                 OK,
-                "no node.exe on this terminal's PATH (the shims directory is not on it either; see the path check)",
+                "no node.exe on this terminal's PATH (rigg isn't on it either)",
                 None,
             )];
         };
@@ -262,7 +272,7 @@ fn check_shadowing(env: &SetupEnv<'_>) -> Vec<DoctorCheck> {
                 n,
                 Warn,
                 format!(
-                    "{} would run instead of rigg: the shims directory is not on this terminal's PATH (source: {})",
+                    "{} would run instead of rigg: rigg isn't on this terminal's PATH (source: {})",
                     first.display(),
                     source_label(first, &ctx)
                 ),
@@ -306,11 +316,11 @@ fn check_shadowing(env: &SetupEnv<'_>) -> Vec<DoctorCheck> {
                 n,
                 Warn,
                 format!(
-                    "{} comes before the rigg shims on PATH (source: {})",
+                    "Windows finds {} before rigg (source: {})",
                     hit.display(),
                     source_label(hit, &ctx)
                 ),
-                Some("Move the rigg shims directory before it on PATH, or uninstall that Node"),
+                Some("Move rigg's folder before it on PATH, or uninstall that Node"),
             ),
         });
     }
@@ -319,7 +329,7 @@ fn check_shadowing(env: &SetupEnv<'_>) -> Vec<DoctorCheck> {
             "shadowing",
             n,
             OK,
-            "no other node.exe comes before the rigg shims",
+            "no other node.exe comes before rigg",
             None,
         ));
     }
@@ -483,7 +493,7 @@ mod tests {
             let t = tempfile::tempdir().unwrap();
             let home = t.path().join("home");
             let work = t.path().join("work");
-            std::fs::create_dir_all(&home).unwrap();
+            std::fs::create_dir_all(home.join("versions").join("node").join("22.0.0")).unwrap();
             std::fs::create_dir_all(&work).unwrap();
             let src = t.path().join(shims::SHIM_SOURCE_NAME);
             std::fs::write(&src, b"shim").unwrap();
@@ -499,7 +509,7 @@ mod tests {
             }
         }
         fn shims(&self) -> PathBuf {
-            self.home.join("shims")
+            self.home.join("bin")
         }
         fn node_in(&mut self, dir: &str) {
             self.files.insert(Path::new(dir).join("node.exe"));
@@ -569,6 +579,26 @@ mod tests {
     // ------------------------------------------------------------------ shims
 
     #[test]
+    fn without_a_node_version_there_is_nothing_to_miss() {
+        let r = Rig::new();
+        std::fs::remove_dir_all(r.home.join("versions")).unwrap();
+        let rep = r.run();
+        let c = one(&rep, "shims");
+        assert_eq!(c.status, CheckStatus::Ok, "{}", c.message);
+        assert_eq!(
+            c.message,
+            "rigg has no Node.js yet, so it leaves `node` alone"
+        );
+        assert!(c.fix.is_none());
+        r.install_shims();
+        let rep = r.run();
+        let c = one(&rep, "shims");
+        assert_eq!(c.status, CheckStatus::Warn);
+        assert!(c.message.contains("no Node.js"), "{}", c.message);
+        assert_eq!(c.fix.as_deref(), Some("Run: rigg setup"));
+    }
+
+    #[test]
     fn shims_check_covers_missing_dir_files_outdated_ok_and_uncomparable() {
         let r = Rig::new();
         let c = r.run();
@@ -581,25 +611,28 @@ mod tests {
         let c = r.run();
         let c = one(&c, "shims");
         assert_eq!(c.status, CheckStatus::Fail);
-        assert_eq!(c.message, "missing shims: node.exe, npm.exe, npx.exe");
+        assert_eq!(
+            c.message,
+            "some of rigg's files are missing: node.exe, npm.exe, npx.exe"
+        );
 
         r.install_shims();
         let rep = r.run();
         let c = one(&rep, "shims");
         assert_eq!(c.status, CheckStatus::Ok);
-        assert_eq!(c.message, "node, npm and npx shims are up to date");
+        assert_eq!(c.message, "rigg's files are up to date");
         assert!(c.fix.is_none());
 
         std::fs::write(&r.src, b"a different, longer shim").unwrap();
         let rep = r.run();
         let c = one(&rep, "shims");
         assert_eq!(c.status, CheckStatus::Warn);
-        assert_eq!(c.message, "shims are out of date");
+        assert_eq!(c.message, "some of rigg's files are out of date");
 
         let rep = r.run_with(false);
         let c = one(&rep, "shims");
         assert_eq!(c.status, CheckStatus::Ok);
-        assert!(c.message.contains("could not compare"));
+        assert!(c.message.contains("could not check"), "{}", c.message);
     }
 
     // ------------------------------------------------------------------ path
@@ -610,7 +643,7 @@ mod tests {
         let rep = r.run();
         let c = one(&rep, "path");
         assert_eq!(c.status, CheckStatus::Fail);
-        assert_eq!(c.message, "the shims directory is not on the user PATH");
+        assert_eq!(c.message, "rigg isn't on your PATH");
 
         r.on_user_path();
         let rep = r.run();
@@ -679,7 +712,7 @@ mod tests {
         r.process_path = format!("{};{}", managed.display(), r.shims().display());
         let rep = r.run();
         let c = one(&rep, "shadowing");
-        assert_eq!(c.message, "no other node.exe comes before the rigg shims");
+        assert_eq!(c.message, "no other node.exe comes before rigg");
     }
 
     #[test]
@@ -693,12 +726,17 @@ mod tests {
         let v = get(&rep, "shadowing");
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].status, CheckStatus::Warn);
-        assert!(v[0].message.contains("comes before the rigg shims on PATH"));
+        assert!(
+            v[0].message
+                .starts_with(r"Windows finds C:\Program Files\nodejs\node.exe before rigg"),
+            "{}",
+            v[0].message
+        );
         assert!(
             v[0].fix
                 .as_deref()
                 .unwrap()
-                .starts_with("Move the rigg shims")
+                .starts_with("Move rigg's folder")
         );
 
         r.process_path = format!(r"{};C:\After", r.shims().display());
@@ -755,7 +793,7 @@ mod tests {
         assert!(c.message.contains("system PATH"), "{}", c.message);
         let fix = c.fix.as_deref().unwrap();
         assert!(fix.contains("from the system PATH (needs admin)"), "{fix}");
-        assert!(!fix.starts_with("Move the rigg shims"), "{fix}");
+        assert!(!fix.starts_with("Move rigg's folder"), "{fix}");
     }
 
     #[test]
@@ -774,7 +812,7 @@ mod tests {
         let fix = c.fix.as_deref().unwrap();
         assert!(fix.contains("from the user PATH"), "{fix}");
         assert!(!fix.contains("rigg setup"), "{fix}");
-        assert!(!fix.starts_with("Move the rigg shims"), "{fix}");
+        assert!(!fix.starts_with("Move rigg's folder"), "{fix}");
     }
 
     #[test]
@@ -791,7 +829,7 @@ mod tests {
         r.process_path = format!("{m};{}", r.shims().display());
         let rep = r.run();
         let c = one(&rep, "shadowing");
-        assert_eq!(c.message, "no other node.exe comes before the rigg shims");
+        assert_eq!(c.message, "no other node.exe comes before rigg");
     }
 
     #[test]

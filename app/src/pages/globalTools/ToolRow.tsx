@@ -1,13 +1,14 @@
 import { motion, useReducedMotion } from 'motion/react';
 import ToolLogo from '../../components/ToolLogo';
 import { ECOSYSTEM, SOURCE_LABEL, type Row, type RowStatus } from './model';
+import { APP_NAME } from '../../brand';
 
 export const ROW_GRID = 'grid grid-cols-[minmax(0,2.5fr)_130px_170px_minmax(0,1.4fr)] items-center gap-4';
 
 const PILL: Record<RowStatus, { label: string; cls: string; dot: string }> = {
   installed: { label: 'Installed', cls: 'text-accent bg-accent/10 border-accent/30', dot: 'bg-accent' },
   update: { label: 'Update available', cls: 'text-update bg-update/10 border-update/30', dot: 'bg-update' },
-  outside: { label: 'Outside rigg', cls: 'text-outside bg-outside/10 border-outside/30', dot: 'bg-outside' },
+  outside: { label: `Outside ${APP_NAME}`, cls: 'text-outside bg-outside/10 border-outside/30', dot: 'bg-outside' },
   none: { label: 'Not installed', cls: 'text-[#9aa6a1] bg-[#9aa6a1]/10 border-[#9aa6a1]/25', dot: 'bg-[#9aa6a1]' },
 };
 

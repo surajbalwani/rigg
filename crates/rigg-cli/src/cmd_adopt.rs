@@ -143,7 +143,7 @@ pub fn adopt(path: &Path, dry_run: bool, as_json: bool) -> Result<ExitCode> {
 
     match shims::shim_source() {
         Ok(src) => deps = deps.with_shim_source(Some(src)),
-        Err(e) => eprintln!("rigg: warning: could not set up shims: {e:#}"),
+        Err(e) => eprintln!("rigg: warning: could not put rigg's files in place: {e:#}"),
     }
     let line = RefCell::new(ProgressLine::new());
     let result = adopt::adopt(

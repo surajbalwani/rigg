@@ -420,11 +420,17 @@ mod tests {
 
         #[test]
         fn output_larger_than_the_pipe_buffer_does_not_deadlock() {
-            // ~270 KB of output, well beyond a 64 KB pipe buffer.
-            let o = cmd(&["for /L %i in (1,1,30000) do @echo line-%i-xxxxx"]).unwrap();
+            // Well beyond a 64 KB pipe buffer. One file, because 30,000 `echo`s take seconds.
+            let t = tempfile::tempdir().unwrap();
+            let f = t.path().join("big.txt");
+            let text: String = (1..=30_000)
+                .map(|i| format!("line-{i}-xxxxx\r\n"))
+                .collect();
+            std::fs::write(&f, &text).unwrap();
+            let o = cmd(&["type", f.to_str().unwrap()]).unwrap();
             assert_eq!(o.code, Some(0));
-            assert!(o.stdout.len() > 200_000, "{}", o.stdout.len());
-            assert!(o.stdout.contains("line-30000-xxxxx"));
+            assert!(text.len() > 200_000);
+            assert!(o.stdout == text, "{} of {}", o.stdout.len(), text.len());
         }
 
         #[test]

@@ -225,6 +225,7 @@ describe('activeGlobalJob', () => {
     stage: null,
     seen: [],
     progress: null,
+    step: null,
     logs: [],
     result: null,
     error: null,

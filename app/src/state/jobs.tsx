@@ -11,6 +11,8 @@ import {
   type JobRequest,
 } from '../api/jobs';
 import { initialJobs, isActive, jobsReducer, type JobView, type Notice, type WatchMode } from './jobsReducer';
+import { APP_NAME } from '../brand';
+import { useReadOnly } from './setup';
 import { useToolchains } from './toolchains';
 
 export interface StartOptions {
@@ -53,6 +55,13 @@ export function useJob(jobId: string | null): JobView | undefined {
 
 let localId = 0;
 
+/** The pages hide their buttons in read-only mode; this stops any that is missed. */
+const READ_ONLY = new JobStartError({
+  code: 'unsupported',
+  message: `${APP_NAME} isn't on your PATH yet.`,
+  hint: `Add ${APP_NAME} to PATH in Settings.`,
+});
+
 /**
  * Tracks every job and its live stage and progress. Must sit inside `ToolchainsProvider`: when
  * `rigg://changed` arrives it rescans the toolchains, and bumps `nodeEpoch` when Node changed.
@@ -60,6 +69,7 @@ let localId = 0;
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(jobsReducer, initialJobs);
   const { rescan } = useToolchains();
+  const readOnly = useReadOnly();
   const rescanRef = useRef(rescan);
   // eslint-disable-next-line react-hooks/refs -- latest-callback ref: handlers always call the current callback without re-subscribing
   rescanRef.current = rescan;
@@ -112,20 +122,25 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     };
   }, [settle]);
 
-  const start = useCallback(async (request: JobRequest, o: StartOptions = {}): Promise<string> => {
-    const watch = o.watch ?? null;
-    const version = o.version ?? null;
-    try {
-      const { jobId } = await startJob(request);
-      dispatch({ type: 'registered', jobId, request, version, watch, offerDefault: o.offerDefault === true });
-      return jobId;
-    } catch (e) {
-      const error = e instanceof JobStartError ? e.error : asJobError(e);
-      const jobId = `local-${++localId}`;
-      dispatch({ type: 'startFailed', jobId, request, version, error, watch });
-      return jobId;
-    }
-  }, []);
+  const start = useCallback(
+    async (request: JobRequest, o: StartOptions = {}): Promise<string> => {
+      const watch = o.watch ?? null;
+      const version = o.version ?? null;
+      try {
+        // A move adds the app to PATH itself, so it is the one change allowed before setup.
+        if (readOnly && request.kind !== 'move') throw READ_ONLY;
+        const { jobId } = await startJob(request);
+        dispatch({ type: 'registered', jobId, request, version, watch, offerDefault: o.offerDefault === true });
+        return jobId;
+      } catch (e) {
+        const error = e instanceof JobStartError ? e.error : asJobError(e);
+        const jobId = `local-${++localId}`;
+        dispatch({ type: 'startFailed', jobId, request, version, error, watch });
+        return jobId;
+      }
+    },
+    [readOnly],
+  );
 
   const cancel = useCallback((jobId: string) => {
     void cancelJob(jobId).catch(() => {});

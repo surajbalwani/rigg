@@ -10,6 +10,10 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// A server address that always refuses. Nothing can listen on port 0 (binding it picks another
+/// port), unlike a port that was bound and released, which a parallel test can be given.
+pub(crate) const DEAD_URL: &str = "http://127.0.0.1:0";
+
 /// One parsed request, as seen by a handler and recorded in [`TestServer::requests`].
 #[derive(Debug, Clone)]
 pub(crate) struct Request {

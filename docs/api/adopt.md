@@ -4,7 +4,7 @@ Bring a Node.js that rigg didn't install (the Node installer in `C:\Program File
 
 **Decided 2026-12-11 by the user: adopt copies.** rigg copies the install folder into `<home>\versions\node\<version>`. It never links (no junction) and never deletes, moves or edits the original. Reason: the fix for a shadowing Node is "adopt it, then uninstall the original"; a link would break when the original is removed. The roadmap's "junction for the installer copy" is superseded.
 
-Adopt never touches PATH. Removing the original (Windows Settings > Apps, or its PATH entry) stays the user's step; the UI shows setup's `Shadow.fix` for it.
+Adopt never touches PATH. Removing the original is a separate step the user confirms ([move.md](move.md)), or does themselves; the UI shows setup's `Shadow.fix` for it.
 
 ## Core (`rigg_core::adopt`)
 
@@ -67,5 +67,5 @@ pub fn adopt(home: &Path, path: &Path, deps: &AdoptDeps, progress: &dyn Fn(Adopt
 - **Toolchains › Node › Installed:** the **Adopt** button on an outside row (`source !== 'rigg'`) is enabled. It opens an **Adopt dialog** that calls `adopt_preview` and shows: version, from → to, size, "The original stays where it is; nothing is deleted.", any `warnings`, and "It becomes rigg's default" when `willSetDefault`. Confirm starts the job; the dialog shows `JobProgress` (stages verify / copy / finalize, bytes for copy) and can cancel. A refusal shows its message and hint.
 - **After success:** toast "Adopted Node.js vX into rigg". When `setup_status.shadowedBy` still lists the original's dir, the toast and the original's row add that Shadow's `fixAdopted` sentence as the next step (A2).
 - **A1 (2026-12-11): the advice appears once.** When the toast already shows the "Not active: …" reason (the adopted version became rigg's default and is shadowed), that reason carries the fix, so there is no separate "Next:" line. "Next: <fixAdopted>" is shown only when there is no such reason. Everywhere the UI shows a Shadow's fix for an install that is copied into rigg (the toast, the "Not active" reason on the Installed rows, the original's row, the install dialog), it uses `fixAdopted`.
-- **Adopted originals:** an outside row whose version is also installed by rigg shows "copied into rigg" instead of the Adopt button, plus the `Shadow.fix` when it still shadows rigg. It is never offered for uninstall by rigg (rigg doesn't remove what it didn't install).
+- **Adopted originals:** an outside row whose version is also installed by rigg shows "copied into rigg" instead of the Adopt button, plus the `Shadow.fix` when it still shadows rigg. It has no Uninstall button here; moving and removing originals happens in the window in [move.md](move.md).
 - **Browser dev mode:** fixtures for `adopt_preview` (a normal plan and one refusal) and the fake job runner replays verify → copy (progress) → finalize.

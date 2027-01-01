@@ -8,6 +8,9 @@ app/dist/
 # Tauri generated files
 app/src-tauri/gen/
 
+# Programs the installer bundles (scripts/build-installer.ps1)
+app/src-tauri/binaries/
+
 # Editor / OS
 .vs/
 .idea/

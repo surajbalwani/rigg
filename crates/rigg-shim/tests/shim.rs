@@ -1,4 +1,4 @@
-//! End-to-end tests of the shim binary: it is copied to `<home>\shims\<name>.exe`, resolves a
+//! End-to-end tests of the shim binary: it is copied to `<home>\bin\<name>.exe`, resolves a
 //! version for the current directory and runs the real executable.
 //!
 //! The "real node" is a tiny fake compiled once with `rustc` (see `support/fake_node.rs`), so
@@ -67,9 +67,9 @@ impl Rig {
         self.install_as("node", version, "node.exe")
     }
 
-    /// Copy the shim into `shims\<file_name>` and return its path.
+    /// Copy the shim into `bin\<file_name>` and return its path.
     fn shim(&self, file_name: &str) -> PathBuf {
-        let dir = self.home().join("shims");
+        let dir = self.home().join("bin");
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join(file_name);
         std::fs::copy(SHIM, &p).unwrap();
@@ -383,7 +383,7 @@ fn the_real_executable_is_the_one_in_the_version_directory() {
     // Not the shim itself.
     assert!(!same_path(
         &d["EXE"],
-        &r.home().join("shims").join("node.exe")
+        &r.home().join("bin").join("node.exe")
     ));
 }
 
@@ -482,7 +482,7 @@ fn an_unknown_shim_name_explains_itself() {
             e.starts_with(&format!("rigg-shim: '{stem}' is not a known tool.")),
             "{e}"
         );
-        assert!(e.contains("copied to the shims directory"), "{e}");
+        assert!(e.contains("Reinstall rigg"), "{e}");
         assert!(stdout(&o).is_empty());
     }
 }
@@ -604,7 +604,7 @@ fn a_global_npm_change_refreshes_the_bins_and_shims() {
             .output()
             .unwrap()
     };
-    let tsc = r.home().join("shims").join("tsc.exe");
+    let tsc = r.home().join("bin").join("tsc.exe");
 
     // Not global, or failed: nothing happens.
     assert_eq!(code(&run(&["install", "typescript"], "0")), 0);
@@ -616,7 +616,7 @@ fn a_global_npm_change_refreshes_the_bins_and_shims() {
     assert!(stderr(&o).is_empty(), "{}", stderr(&o));
     assert!(tsc.is_file());
     assert!(dir.join("rigg-bins.json").is_file());
-    let list = std::fs::read_to_string(r.home().join("shims").join("rigg-bins.json")).unwrap();
+    let list = std::fs::read_to_string(r.home().join("bin").join("rigg-bins.json")).unwrap();
     assert!(list.contains("tsc"), "{list}");
 
     // The new shim works end to end.

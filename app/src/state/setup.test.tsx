@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHANGED_EVENT } from '../api/jobs';
 import { SetupCallError, type SetupResult, type SetupStatus } from '../api/setup';
 import { ToolchainsContext } from './toolchains';
-import { SETUP_DISMISSED_KEY, SetupProvider, useSetup, type SetupValue } from './setup';
+import { SetupProvider, useSetup, type SetupValue } from './setup';
 import { ctx } from '../test/toolchains';
 import { makeSetup } from '../test/setupBuilders';
 import { emitTauriEvent, invokeMock, listenerCount, resetTauriMocks, setTauri } from '../test/tauri';
@@ -146,36 +146,5 @@ describe('SetupProvider', () => {
     invokeMock.mockResolvedValue({ scanDir: 'x' });
     mount();
     expect(await screen.findByText('error:rigg returned an unexpected setup status.')).toBeInTheDocument();
-  });
-
-  it('remembers "Not now" in localStorage', async () => {
-    invokeMock.mockResolvedValue(makeSetup());
-    const { unmount } = mount();
-    await screen.findByText('state:not-set-up');
-    expect(value.dismissed).toBe(false);
-    act(() => value.dismiss());
-    expect(value.dismissed).toBe(true);
-    expect(localStorage.getItem(SETUP_DISMISSED_KEY)).toBe('1');
-    expect(SETUP_DISMISSED_KEY).toBe('rigg.setup.dismissed');
-    unmount();
-    mount();
-    expect(value.dismissed).toBe(true);
-  });
-
-  it('still works when localStorage throws', async () => {
-    invokeMock.mockResolvedValue(makeSetup());
-    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('denied');
-    });
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('denied');
-    });
-    mount();
-    await screen.findByText('state:not-set-up');
-    expect(value.dismissed).toBe(false);
-    act(() => value.dismiss());
-    expect(value.dismissed).toBe(true);
-    get.mockRestore();
-    set.mockRestore();
   });
 });

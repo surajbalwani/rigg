@@ -506,7 +506,9 @@ test('prettier and eslint config files exist, and prettier skips build output an
 test('README and CONTRIBUTING document the new checks, the opt-in hook and the AI policy', () => {
   const readme = read('README.md');
   const contributing = read('CONTRIBUTING.md');
-  assert.ok(readme.includes('cargo install typos-cli --locked'));
+  assert.ok(contributing.includes('cargo install typos-cli --locked'));
+  // People who only want to use rigg never see build commands.
+  assert.doesNotMatch(readme, /cargo (run|build|test)|npm --prefix/);
   assert.ok(readme.includes('AI-assisted contributions are welcome under the rules in [AI_POLICY.md](AI_POLICY.md).'));
   assert.ok(
     contributing.includes('as described in [SECURITY.md](SECURITY.md). If you use AI tools, read the [AI policy](AI_POLICY.md) first.'),

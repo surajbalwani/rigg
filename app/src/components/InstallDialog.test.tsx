@@ -201,19 +201,19 @@ describe('installing', () => {
     await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Done' })).toHaveFocus());
   }, 15000);
 
-  it("before setup the success line says rigg's default, and why it is not active yet", async () => {
+  it("when setup needs repair the success line says rigg's default, and why it is not active yet", async () => {
     const user = userEvent.setup();
     await act(async () => {
       (runner as unknown as { defaultVersion: string | null }).defaultVersion = null;
     });
-    renderWithJobs(<Opener />, makeSetup({ state: 'not-set-up' }));
+    renderWithJobs(<Opener />, makeSetup({ state: 'needs-repair' }));
     await type(user, '18');
     await within(dialog()).findByText('Will install v18.20.8');
     await user.click(installButton());
     expect(
       await within(dialog()).findByText("rigg's default is now v18.20.8.", undefined, { timeout: 8000 }),
     ).toBeInTheDocument();
-    expect(within(dialog()).getByText('Set up rigg to make it active.')).toBeInTheDocument();
+    expect(within(dialog()).getByText('Repair rigg in Settings to make it active.')).toBeInTheDocument();
   }, 15000);
 
   it('Set as default can fail and says why', async () => {

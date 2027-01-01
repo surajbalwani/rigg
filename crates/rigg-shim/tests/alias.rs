@@ -20,7 +20,7 @@ impl Sandbox {
             home: TempDir::new().unwrap(),
             work: TempDir::new().unwrap(),
         };
-        let shims = s.home.path().join("shims");
+        let shims = s.home.path().join("bin");
         std::fs::create_dir_all(&shims).unwrap();
         std::fs::copy(SHIM, shims.join("node.exe")).unwrap();
         for v in versions {
@@ -43,7 +43,7 @@ impl Sandbox {
     }
 
     fn run(&self) -> Output {
-        Command::new(self.home.path().join("shims").join("node.exe"))
+        Command::new(self.home.path().join("bin").join("node.exe"))
             .current_dir(self.work.path())
             .env("RIGG_HOME", self.home.path())
             .env_remove("RIGG_NODE_VERSION")

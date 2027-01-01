@@ -65,12 +65,14 @@ pub struct Env {
     /// Architecture token of the archive to install (`x64`, `arm64`).
     pub arch: String,
     pub download: DownloadOptions,
-    /// The `rigg-shim` binary to copy into `shims\` after an install (`None`: leave shims alone).
+    /// The `rigg-shim` binary to copy into `bin\` after an install (`None`: leave shims alone).
     pub shim_source: Option<PathBuf>,
     /// What adopt needs from the machine (running `node --version`, free disk space).
     pub adopt_deps: crate::adopt::AdoptDeps,
     /// Runs npm for the global-package actions (a fake in tests).
     pub npm: Arc<dyn crate::globals::NpmRunner>,
+    /// The PC a `move` job works on. `None` (the default): it cannot move anything.
+    pub machine: Option<Arc<dyn crate::movein::Machine>>,
     pub(crate) verify: Arc<install::SignatureCheck>,
 }
 
@@ -85,6 +87,7 @@ impl Env {
             shim_source: None,
             adopt_deps: crate::adopt::AdoptDeps::real(),
             npm: Arc::new(crate::globals::RealNpmRunner::default()),
+            machine: None,
             verify: Arc::new(install::verify::verify_node_signature),
         }
     }
@@ -332,13 +335,15 @@ pub fn after_install(
         set = true;
     }
     if let Some(src) = &env.shim_source
-        && let Err(e) = shims::install(src, &env.home.join("shims"))
+        && let Err(e) = shims::install(src, &crate::paths::shims_dir_in(&env.home))
     {
-        warn(format!("could not set up shims: {e}"));
+        warn(format!("could not put rigg's files in place: {e}"));
     } else if let Some(src) = &env.shim_source {
         match crate::globals::refresh_bins(&env.home, version, Some(src)) {
             Ok(r) => r.warnings.into_iter().for_each(&mut *warn),
-            Err(e) => warn(format!("could not set up shims for global packages: {e}")),
+            Err(e) => warn(format!(
+                "could not update the commands of your global packages: {e}"
+            )),
         }
     }
     Ok(set)
@@ -347,11 +352,14 @@ pub fn after_install(
 /// After an uninstall: drop the bin shims that only the removed version provided. A problem
 /// only calls `warn`.
 pub fn after_uninstall(env: &Env, warn: &mut dyn FnMut(String)) {
-    if let Some(src) = &env.shim_source
-        && let Err(e) = crate::globals::sync_shims(&env.home, Some(src))
+    if !shims::wanted(&env.home)
+        && let Err(e) = shims::remove_all(&crate::paths::shims_dir_in(&env.home))
     {
+        warn(format!("could not remove rigg's node files: {e}"));
+    }
+    if let Err(e) = crate::globals::sync_shims(&env.home, env.shim_source.as_deref()) {
         warn(format!(
-            "could not update the shims for global packages: {e}"
+            "could not update the commands of your global packages: {e}"
         ));
     }
 }
@@ -359,7 +367,7 @@ pub fn after_uninstall(env: &Env, warn: &mut dyn FnMut(String)) {
 // ---------------------------------------------------------------- uninstall / default / pin
 
 /// Remove a version directory without ever recursing through a junction.
-fn remove_version_dir(dir: &Path) -> crate::Result<()> {
+pub(crate) fn remove_version_dir(dir: &Path) -> crate::Result<()> {
     let io = |source| crate::Error::Io {
         path: dir.to_path_buf(),
         source,
@@ -897,7 +905,7 @@ mod tests {
         assert!(warns.is_empty());
         assert!(
             h.path()
-                .join("shims")
+                .join("bin")
                 .join(shims::shim_file_name("node"))
                 .is_file()
         );
@@ -905,7 +913,7 @@ mod tests {
         env.shim_source = Some(src_dir.path().join("missing"));
         after_install(&env, "22.12.0", &mut |w| warns.push(w)).unwrap();
         assert!(
-            warns[0].starts_with("could not set up shims: "),
+            warns[0].starts_with("could not put rigg's files in place: "),
             "{warns:?}"
         );
     }
@@ -928,7 +936,7 @@ mod tests {
         let mut warns = vec![];
         after_install(&env, "22.12.0", &mut |w| warns.push(w)).unwrap();
         assert!(warns.is_empty(), "{warns:?}");
-        let tsc = h.path().join("shims").join(shims::shim_file_name("tsc"));
+        let tsc = h.path().join("bin").join(shims::shim_file_name("tsc"));
         assert!(tsc.is_file());
         assert!(
             h.path()
@@ -950,6 +958,41 @@ mod tests {
         .unwrap();
         after_uninstall(&env, &mut |w| warns.push(w));
         assert_eq!(warns.len(), 1, "{warns:?}");
+    }
+
+    #[test]
+    fn node_files_are_there_only_while_rigg_has_a_version() {
+        let h = home();
+        let src_dir = home();
+        let src = src_dir.path().join(shims::SHIM_SOURCE_NAME);
+        std::fs::write(&src, b"shim").unwrap();
+        let mut env = env_for(h.path(), DEAD);
+        env.shim_source = Some(src);
+        let node = h.path().join("bin").join(shims::shim_file_name("node"));
+        let v1 = h.path().join("versions/node/22.12.0");
+        let v2 = h.path().join("versions/node/24.0.0");
+        let pkg = v1.join("node_modules/ts");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::create_dir_all(&v2).unwrap();
+        std::fs::write(
+            pkg.join("package.json"),
+            r#"{"name":"ts","version":"1.0.0","bin":{"tsc":"b/tsc"}}"#,
+        )
+        .unwrap();
+        after_install(&env, "22.12.0", &mut |w| panic!("{w}")).unwrap();
+        let tsc = h.path().join("bin").join(shims::shim_file_name("tsc"));
+        assert!(node.is_file() && tsc.is_file());
+
+        std::fs::remove_dir_all(&v2).unwrap();
+        after_uninstall(&env, &mut |w| panic!("{w}"));
+        assert!(node.is_file(), "another version is still there");
+
+        std::fs::remove_dir_all(&v1).unwrap();
+        // Even without the shim binary next to rigg, nothing is left behind.
+        env.shim_source = None;
+        after_uninstall(&env, &mut |w| panic!("{w}"));
+        assert!(!node.exists(), "node is left alone again");
+        assert!(!tsc.exists(), "no command of a global tool is left");
     }
 
     // ------------------------------------------------------------ preview

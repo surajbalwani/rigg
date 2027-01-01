@@ -2,7 +2,7 @@
 //!
 //! Every rigg Node version `<v>` is its own npm global prefix (`versions\node\<v>`). This module
 //! builds the bin index (`<v>\rigg-bins.json`) from the installed packages, keeps the bin shims
-//! in `shims\` in line with the union of all versions, lists packages for the scan, and runs
+//! in `bin\` in line with the union of all versions, lists packages for the scan, and runs
 //! npm (behind [`NpmRunner`], so tests never run it).
 
 use crate::install::CancelToken;
@@ -406,13 +406,10 @@ struct ShimList {
 }
 
 /// Bring the bin shims in line with the indexes of all installed versions (after an uninstall).
-/// Shims are only created for, and only removed if listed in, `shims\rigg-bins.json`.
+/// Shims are only created for, and only removed if listed in, `bin\rigg-bins.json`.
 pub fn sync_shims(home: &Path, shim_source: Option<&Path>) -> crate::Result<Refresh> {
     let mut out = Refresh::default();
-    let Some(source) = shim_source else {
-        return Ok(out);
-    };
-    let dir = home.join("shims");
+    let dir = crate::paths::shims_dir_in(home);
     let list_path = dir.join("rigg-bins.json");
 
     // Every bin of every installed version (names are checked again: the index is a file).
@@ -436,7 +433,8 @@ pub fn sync_shims(home: &Path, shim_source: Option<&Path>) -> crate::Result<Refr
         .into_iter()
         .filter(|n| valid_bin_name(n))
         .collect();
-    if wanted.is_empty() && previous.is_empty() {
+    // Without the binary nothing can be made, but left-over commands can still be removed.
+    if wanted.is_empty() && previous.is_empty() || shim_source.is_none() && !wanted.is_empty() {
         return Ok(out);
     }
     let was_listed = |n: &str| previous.iter().any(|p| p.eq_ignore_ascii_case(n));
@@ -446,12 +444,14 @@ pub fn sync_shims(home: &Path, shim_source: Option<&Path>) -> crate::Result<Refr
         let file = dir.join(crate::shims::shim_file_name(name));
         if file.exists() && !was_listed(name) {
             out.warnings.push(format!(
-                "{} already exists in the shims folder and was not made by rigg, so the {name} command was left alone",
+                "{} already exists and was not made by rigg, so the {name} command was left alone",
                 file.display()
             ));
             continue;
         }
-        crate::shims::install_named(source, &dir, name)?;
+        if let Some(source) = shim_source {
+            crate::shims::install_named(source, &dir, name)?;
+        }
         listed.push(name.clone());
     }
     for name in previous
@@ -466,7 +466,7 @@ pub fn sync_shims(home: &Path, shim_source: Option<&Path>) -> crate::Result<Refr
             && std::fs::rename(&file, file.with_extension("old")).is_err()
         {
             out.warnings.push(format!(
-                "could not remove the {name} shim ({})",
+                "could not remove the {name} command ({})",
                 file.display()
             ));
             listed.push(name.clone());
@@ -970,7 +970,7 @@ pub fn run_global(
             }
         }
         Err(e) => on_event(GlobalEvent::Warn(format!(
-            "could not update the shims: {e}"
+            "could not update the commands of your global packages: {e}"
         ))),
     }
     let index = read_index(&vdir);
@@ -1042,7 +1042,7 @@ mod tests {
             d
         }
         fn shims(&self) -> PathBuf {
-            self.path().join("shims")
+            self.path().join("bin")
         }
         fn shim_exists(&self, bin: &str) -> bool {
             self.shims().join(shims::shim_file_name(bin)).is_file()

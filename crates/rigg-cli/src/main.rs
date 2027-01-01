@@ -8,6 +8,7 @@ macro_rules! outln {
 mod cmd_adopt;
 mod cmd_global;
 mod cmd_install;
+mod cmd_installer;
 mod cmd_query;
 mod cmd_setup;
 mod cmd_toolchains;
@@ -98,7 +99,7 @@ enum Command {
     },
     /// Print the path of the real executable that would run
     Which { tool: Option<Tool> },
-    /// Print shell commands that put the resolved version first on PATH (bypassing shims)
+    /// Print shell commands that put the resolved version first on PATH, for this terminal only
     Env {
         tool: Option<Tool>,
         #[arg(long, value_enum, default_value = "powershell")]
@@ -106,12 +107,12 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Install the shims and put them first on the user PATH (--undo takes them off again)
+    /// Add rigg to your PATH (--undo removes it again)
     Setup {
         /// Show what would change without changing anything
         #[arg(long)]
         dry_run: bool,
-        /// Remove the shims directory from the user PATH (shim files and versions stay)
+        /// Remove rigg from your PATH (its files and your installed versions stay)
         #[arg(long)]
         undo: bool,
     },
@@ -144,6 +145,12 @@ enum Command {
     Global {
         #[command(subcommand)]
         cmd: GlobalCmd,
+    },
+    /// For the installer and the uninstaller
+    #[command(hide = true)]
+    Installer {
+        #[command(subcommand)]
+        cmd: cmd_installer::InstallerCmd,
     },
 }
 
@@ -226,6 +233,7 @@ fn run(command: Command) -> anyhow::Result<ExitCode> {
         Command::Toolchains { json } => cmd_toolchains::toolchains(json),
         Command::Tools { json } => cmd_toolchains::tools(json),
         Command::Doctor { json } => cmd_setup::doctor(json),
+        Command::Installer { cmd } => cmd_installer::run(cmd),
         Command::Global { cmd } => match cmd {
             GlobalCmd::List { node, json } => cmd_global::run(None, None, node.as_deref(), json),
             GlobalCmd::Install { package, node } => cmd_global::run(

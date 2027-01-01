@@ -17,6 +17,10 @@ pub const SHIM_SOURCE_NAME: &str = if cfg!(windows) {
     "rigg-shim"
 };
 
+/// What to do when that binary is missing.
+pub const MISSING_SOURCE_HINT: &str =
+    "Reinstall rigg. (Running it from source? Build rigg-shim as well.)";
+
 /// `node.exe` etc.
 pub fn shim_file_name(tool: &str) -> String {
     if cfg!(windows) {
@@ -31,7 +35,7 @@ pub fn shim_source_in(exe_dir: &Path) -> Result<PathBuf> {
     let src = exe_dir.join(SHIM_SOURCE_NAME);
     if !src.is_file() {
         return Err(Error::MissingShim(format!(
-            "{SHIM_SOURCE_NAME} was not found next to rigg ({}). Reinstall rigg or build it with `cargo build -p rigg-shim`",
+            "{SHIM_SOURCE_NAME} was not found next to rigg ({}). {MISSING_SOURCE_HINT}",
             exe_dir.display()
         )));
     }
@@ -125,6 +129,33 @@ fn place(source: &Path, dest: &Path, action: ShimAction) -> Result<()> {
     Ok(())
 }
 
+/// Are `node`, `npm` and `npx` wanted in `<home>\bin`? Only while rigg has a Node.js version:
+/// that folder comes first on PATH, so a file there beats every other Node.js.
+pub fn wanted(home: &Path) -> bool {
+    crate::paths::installed_versions_in(home, crate::Tool::Node)
+        // Unreadable: keep what is there rather than take `node` away.
+        .map_or(true, |v| !v.is_empty())
+}
+
+/// Remove `node`, `npm` and `npx` from `dir`; returns the names that were there. One that is
+/// running is renamed aside, as in [`install`].
+pub fn remove_all(dir: &Path) -> Result<Vec<String>> {
+    let mut removed = Vec::new();
+    for tool in SHIM_TOOLS {
+        let name = shim_file_name(tool);
+        let file = dir.join(&name);
+        let _ = std::fs::remove_file(file.with_extension("old"));
+        if !file.is_file() {
+            continue;
+        }
+        if std::fs::remove_file(&file).is_err() {
+            std::fs::rename(&file, file.with_extension("old")).map_err(|e| io(&file, e))?;
+        }
+        removed.push(name);
+    }
+    Ok(removed)
+}
+
 /// Bring the single shim `<name>.exe` in `dir` up to date (a bin shim of an npm global).
 pub fn install_named(source: &Path, dir: &Path, name: &str) -> Result<ShimAction> {
     let src = stamp(source).ok_or_else(|| {
@@ -163,7 +194,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::write(&src, b"v1 shim").unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
 
         let first = install(&src, &dir).unwrap();
         assert_eq!(first.len(), 3);
@@ -197,7 +228,7 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains(SHIM_SOURCE_NAME), "{msg}");
         assert!(msg.contains(&t.path().display().to_string()), "{msg}");
-        assert!(msg.contains("cargo build -p rigg-shim"), "{msg}");
+        assert!(msg.contains("Reinstall rigg"), "{msg}");
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::write(&src, b"x").unwrap();
         assert_eq!(shim_source_in(t.path()).unwrap(), src);
@@ -208,7 +239,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::write(&src, b"v1 shim").unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
         assert_eq!(
             install_named(&src, &dir, "tsc").unwrap(),
             ShimAction::Created
@@ -247,7 +278,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::write(&src, b"x").unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
         plan(&src, &dir).unwrap();
         assert!(!dir.exists());
     }
@@ -262,7 +293,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::write(&src, content).unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
         (t, src, dir)
     }
 
@@ -348,7 +379,7 @@ mod tests {
     #[test]
     fn missing_source_creates_nothing() {
         let t = tempfile::tempdir().unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
         let err = install(&t.path().join(SHIM_SOURCE_NAME), &dir).unwrap_err();
         assert!(matches!(err, Error::Install(_)), "{err:?}");
         assert!(err.to_string().contains("not found"), "{err}");
@@ -360,7 +391,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let src = t.path().join(SHIM_SOURCE_NAME);
         std::fs::create_dir(&src).unwrap();
-        let dir = t.path().join("shims");
+        let dir = t.path().join("bin");
         match install(&src, &dir) {
             Err(Error::Io { path, .. }) => assert_eq!(path, dir.join(shim_file_name("node"))),
             other => panic!("expected Io error, got {other:?}"),

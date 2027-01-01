@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SetupCallError, runDoctor, type DoctorReport } from '../../api/setup';
+import { APP_NAME } from '../../brand';
 
 export type DoctorLoad =
   { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; report: DoctorReport };
@@ -16,7 +17,7 @@ export function useDoctor(): { state: DoctorLoad; rerun: () => void } {
       try {
         const report = await runDoctor();
         if (id !== runId.current) return;
-        if (!Array.isArray(report?.checks)) throw new Error('rigg returned an unexpected Doctor report.');
+        if (!Array.isArray(report?.checks)) throw new Error(`${APP_NAME} returned an unexpected Doctor report.`);
         setState({ status: 'ready', report });
       } catch (e) {
         if (id !== runId.current) return;

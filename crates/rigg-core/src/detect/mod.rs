@@ -836,10 +836,8 @@ mod tests {
             pnpm_home: None,
             rigg_home: Some(r"D:\elsewhere\rh".into()),
         });
-        f.lookups.insert(
-            "node",
-            vec![PathBuf::from(r"D:\Elsewhere\RH\shims\node.exe")],
-        );
+        f.lookups
+            .insert("node", vec![PathBuf::from(r"D:\Elsewhere\RH\bin\node.exe")]);
         let (r, _) = f.run();
         assert!(tool(&r, "node").managed);
     }
@@ -850,7 +848,7 @@ mod tests {
         f.lookups.insert(
             "node",
             vec![
-                PathBuf::from(r"C:\Users\me\AppData\Local\rigg\shims\node.exe"),
+                PathBuf::from(r"C:\Users\me\AppData\Local\rigg\bin\node.exe"),
                 PathBuf::from(r"C:\Program Files\nodejs\node.exe"),
             ],
         );
@@ -911,7 +909,7 @@ mod tests {
         f.extra.insert(
             "plain",
             vec![
-                PathBuf::from(r"C:\Users\me\AppData\Local\rigg\shims\plain.cmd"),
+                PathBuf::from(r"C:\Users\me\AppData\Local\rigg\bin\plain.cmd"),
                 PathBuf::from(r"C:\other\plain.cmd"),
             ],
         );

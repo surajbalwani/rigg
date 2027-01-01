@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { ReactNode } from 'react';
 import { CloseIcon, LogoMark, MaximizeIcon, MinimizeIcon } from './Icons';
+import { APP_NAME } from '../brand';
 
 function WinButton({
   label,
@@ -42,7 +43,7 @@ export default function TitleBar() {
       <div data-tauri-drag-region className="flex items-center gap-2 pl-3.5">
         <LogoMark />
         <span data-tauri-drag-region className="text-[13px] font-semibold tracking-tight">
-          rigg
+          {APP_NAME}
         </span>
       </div>
       <div className="flex">

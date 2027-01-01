@@ -28,7 +28,7 @@ The repository's hooks (`scripts/tdd-guard.mjs`) refuse a source edit until a te
 ## Never change the real machine
 
 - Tests and manual runs use a temporary `RIGG_HOME`. Never use the real `%LOCALAPPDATA%\rigg`.
-- Never run `rigg setup` or `rigg setup --undo` without `--dry-run`, and never click Set up or Undo in the app: they write the real user PATH.
+- Never run `rigg setup` or `rigg setup --undo` without `--dry-run`, and never run the built installer or click Add to PATH, Move, Start fresh, Repair or Undo in the app: they change the real user PATH or uninstall real programs.
 - Never write the registry, never change global npm (`npm -g`, `%APPDATA%\npm`), and never modify installed toolchains such as `C:\Program Files\nodejs`.
 - Delete junctions and symlinks themselves; never follow them into their target.
 - Stop only the processes you started.

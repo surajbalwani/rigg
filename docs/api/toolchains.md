@@ -142,7 +142,7 @@ Gaps found while implementing; the Rust side behaves like this and the UI can re
   - `<tc>.eol-installed.<version>` (warn): another installed version is end of life, e.g. `dotnet.eol-installed.8.0.21`.
   - `<tc>.eol-pinned:<projectPath>` (warn) and `<tc>.pin-unresolved:<projectPath>` (warn): need `pins`, which stay empty until M3 (the rules are implemented and tested on synthetic pins).
   - `<tc>.multiple-sources` (warn; info when one of the sources is rigg).
-  - `node.shadows-rigg` (warn): a non-rigg node is first on PATH while rigg has installs.
+  - `node.shadows-rigg` (warn): a non-rigg node is first on PATH while rigg has installs. `fix` is `rigg doctor`, which knows what helps in each case.
   - `python.store-alias` (warn): only the Store alias is on PATH.
   - `<tc>.detect-failed` (info): the tool exists but could not be queried (timeout, bad output). The toolchain is then `absent`.
   - Issues are sorted error, warn, info.

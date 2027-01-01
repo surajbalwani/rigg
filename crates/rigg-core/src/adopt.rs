@@ -5,6 +5,7 @@
 
 use crate::detect::process;
 use crate::install::CancelToken;
+use crate::install::extract::rename_patiently;
 use crate::ops::{self, Env};
 use crate::{Tool, config, platform};
 use serde::Serialize;
@@ -116,7 +117,7 @@ pub fn parse_node_version(output: &str) -> Option<String> {
     (parts.len() == 3 && parts.iter().all(plain)).then(|| rest.to_string())
 }
 
-fn real_node_version(exe: &Path) -> Result<String, String> {
+pub(crate) fn real_node_version(exe: &Path) -> Result<String, String> {
     // Test seam (debug and test builds only, never in a release build): pretend every
     // node.exe reports this version, so tests can adopt a fake folder.
     #[cfg(debug_assertions)]
@@ -385,9 +386,15 @@ fn copy_into(
     let total = plan.bytes;
     let mut done = 0u64;
     progress(AdoptProgress::Copy { done, total });
+    // Developer mode's switch: the copy breaks at the file that crosses the middle, with
+    // what Windows says when the disk fills up.
+    let break_halfway = crate::sandbox::copy_fails();
     for (rel, len) in &scan.files {
         cancel.check().map_err(cancelled)?;
         let (from, to) = (plan.from.join(rel), tmp.join(rel));
+        if break_halfway && done + len >= total.div_ceil(2) {
+            return Err(io_err(&from, std::io::Error::from_raw_os_error(112)));
+        }
         std::fs::copy(&from, &to).map_err(|e| io_err(&from, e))?;
         done += len;
         progress(AdoptProgress::Copy { done, total });
@@ -414,7 +421,7 @@ fn copy_into(
             plan.to.display()
         )));
     }
-    std::fs::rename(tmp, &plan.to).map_err(|e| io_err(&plan.to, e))?;
+    rename_patiently(tmp, &plan.to).map_err(|e| io_err(&plan.to, e))?;
 
     let mut env = Env::new(home.to_path_buf());
     env.shim_source = deps.shim_source.clone();
@@ -785,6 +792,29 @@ mod tests {
         assert_eq!(snapshot(&r.src()), before, "the original is untouched");
     }
 
+    /// Antivirus opens the new `node.exe` while rigg is about to move the copy into place.
+    #[cfg(windows)]
+    #[test]
+    fn adopt_waits_for_a_file_that_is_briefly_held_open() {
+        let r = Rig::new();
+        let held = Arc::new(std::sync::Mutex::new(None));
+        let scanner = held.clone();
+        let fake = fake_deps();
+        let run = fake.node_version.clone();
+        let deps = AdoptDeps {
+            node_version: Arc::new(move |exe| {
+                let said = run(exe);
+                *scanner.lock().unwrap() = Some(fs::File::open(exe).unwrap());
+                said
+            }),
+            ..fake
+        };
+        crate::install::extract::before_retry(move || drop(held.lock().unwrap().take()));
+        adopt(r.home.path(), &r.src(), &deps, &|_| {}, &CancelToken::new()).unwrap();
+        assert!(r.to(V).join("node.exe").is_file());
+        assert!(!r.tmp().exists());
+    }
+
     #[test]
     fn adopt_reports_stages_in_order_and_bytes_that_add_up() {
         let r = Rig::new();
@@ -1033,7 +1063,7 @@ mod tests {
         assert!(
             r.home
                 .path()
-                .join("shims")
+                .join("bin")
                 .join(shims::shim_file_name("node"))
                 .is_file()
         );
@@ -1057,7 +1087,7 @@ mod tests {
         assert!(
             warns
                 .iter()
-                .any(|w| w.starts_with("could not set up shims: ")),
+                .any(|w| w.starts_with("could not put rigg's files in place: ")),
             "{warns:?}"
         );
         assert!(r.to(V).join("node.exe").is_file());

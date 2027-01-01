@@ -4,6 +4,8 @@ import type { JobError } from '../../api/jobs';
 import JobProgress from '../../components/JobProgress';
 import Modal, { BUTTON, DANGER, PRIMARY } from '../../components/Modal';
 import { useJob, useJobs } from '../../state/jobs';
+import ActionButton from '../../components/ActionButton';
+import { useReadOnly } from '../../state/setup';
 import { isActive } from '../../state/jobsReducer';
 import { errorText } from '../toolchains/actions';
 import {
@@ -15,6 +17,7 @@ import {
   validateSpec,
   type CopyCandidate,
 } from './npmGlobals';
+import { APP_NAME } from '../../brand';
 
 const INPUT =
   'h-10 min-w-0 rounded-control border border-line-3 bg-surface px-3 text-[14px] text-fg placeholder:text-muted disabled:opacity-60 aria-[invalid=true]:border-danger/60';
@@ -65,7 +68,7 @@ export default function NpmSection({
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold tracking-tight">npm packages by Node version</h2>
           <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-muted">
-            Each Node version rigg manages has its own npm global packages. Pick a version to see and change its
+            Each Node version {APP_NAME} manages has its own npm global packages. Pick a version to see and change its
             packages.
           </p>
         </div>
@@ -111,26 +114,29 @@ export default function NpmSection({
                       {BUSY_LABEL[kind as keyof typeof BUSY_LABEL]}
                     </span>
                   )}
-                  <button
-                    type="button"
+                  <ActionButton
                     aria-label={`Update ${p.name}`}
                     disabled={job !== undefined}
                     onClick={() =>
-                      void start({ kind: 'global-update', toolchain: 'node', nodeVersion: version, package: p.name })
+                      void start({
+                        kind: 'global-update',
+                        toolchain: 'node',
+                        nodeVersion: version,
+                        package: p.name,
+                      })
                     }
                     className={BUTTON}
                   >
                     Update
-                  </button>
-                  <button
-                    type="button"
+                  </ActionButton>
+                  <ActionButton
                     aria-label={`Remove ${p.name}`}
                     disabled={job !== undefined}
                     onClick={() => setRemoving(p.name)}
                     className={BUTTON}
                   >
                     Remove
-                  </button>
+                  </ActionButton>
                 </div>
               </li>
             );
@@ -150,10 +156,11 @@ export default function NpmSection({
       )}
       {sharedGlobals && copies.shared.length > 0 && (
         <CopyGroup
-          title="Shared npm folder (outside rigg)"
+          title={`Shared npm folder (outside ${APP_NAME})`}
           note={
             <>
-              This folder is never changed by rigg: <span className="break-all font-mono">{sharedGlobals.prefix}</span>
+              This folder is never changed by {APP_NAME}:{' '}
+              <span className="break-all font-mono">{sharedGlobals.prefix}</span>
             </>
           }
           items={copies.shared}
@@ -215,6 +222,7 @@ function RemoveDialog({
 
 function InstallForm({ nodeVersion }: { nodeVersion: string }) {
   const { start, cancel } = useJobs();
+  const readOnly = useReadOnly();
   const [pkg, setPkg] = useState('');
   const [ver, setVer] = useState('');
   const [jobId, setJobId] = useState<string | null>(null);
@@ -280,7 +288,7 @@ function InstallForm({ nodeVersion }: { nodeVersion: string }) {
             id={pkgId}
             type="text"
             value={pkg}
-            disabled={running}
+            disabled={running || readOnly}
             placeholder="typescript or @angular/cli"
             autoComplete="off"
             spellCheck={false}
@@ -301,7 +309,7 @@ function InstallForm({ nodeVersion }: { nodeVersion: string }) {
             id={verId}
             type="text"
             value={ver}
-            disabled={running}
+            disabled={running || readOnly}
             placeholder="latest"
             autoComplete="off"
             spellCheck={false}
@@ -314,9 +322,9 @@ function InstallForm({ nodeVersion }: { nodeVersion: string }) {
             className={INPUT}
           />
         </div>
-        <button type="submit" disabled={!ok || running} className={`${PRIMARY} mt-[22px] !h-10`}>
+        <ActionButton type="submit" disabled={!ok || running} className={`${PRIMARY} mt-[22px] !h-10`}>
           Install
-        </button>
+        </ActionButton>
       </div>
       {pkgError && (
         <p id={pkgErrId} role="alert" className="m-0 text-[12px] text-[#ffb4b4]">
@@ -393,8 +401,7 @@ function CopyGroup({
                     Installing…
                   </span>
                 )}
-                <button
-                  type="button"
+                <ActionButton
                   aria-label={`Install ${c.name} into Node v${nodeVersion}`}
                   disabled={job !== undefined}
                   onClick={() =>
@@ -409,7 +416,7 @@ function CopyGroup({
                   className={BUTTON}
                 >
                   Install into Node v{nodeVersion}
-                </button>
+                </ActionButton>
               </div>
             </li>
           );

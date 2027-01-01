@@ -1,31 +1,45 @@
 import { useToolchains } from '../state/toolchains';
 import { presentToolchains } from '../pages/toolchains/model';
-import { NAV, type PageId } from './nav';
+import { DEV_NAV, NAV, type PageId } from './nav';
 import { ToolchainGlyph } from './ToolchainLogo';
 
-export default function Sidebar({ page, onNavigate }: { page: PageId; onNavigate: (p: PageId) => void }) {
+const ITEM = 'flex h-10 items-center gap-3 rounded-control px-3 text-left text-[14px] font-medium transition-colors';
+const itemTone = (selected: boolean) => (selected ? 'bg-selected text-fg' : 'text-muted hover:text-fg');
+
+interface SidebarProps {
+  page: PageId | 'dev';
+  onNavigate: (p: PageId) => void;
+  /** Developer mode's own page. */
+  devOptions?: { onOpen: () => void };
+}
+
+export default function Sidebar({ page, onNavigate, devOptions }: SidebarProps) {
   return (
     <aside className="flex w-[232px] shrink-0 flex-col border-r border-line bg-chrome p-3">
       <nav aria-label="Primary" className="flex flex-1 flex-col gap-1">
-        {NAV.map((item) => {
-          const active = item.id === page;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={active ? 'page' : undefined}
-              onClick={() => onNavigate(item.id)}
-              className={`flex h-10 items-center gap-3 rounded-control px-3 text-left text-[14px] font-medium transition-colors ${
-                active
-                  ? 'bg-raised text-fg shadow-[inset_2px_0_0_var(--color-accent)]'
-                  : 'text-muted hover:bg-surface hover:text-fg'
-              }`}
-            >
-              <span className={active ? 'text-accent' : ''}>{item.icon}</span>
-              {item.label}
-            </button>
-          );
-        })}
+        {NAV.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={item.id === page ? 'page' : undefined}
+            onClick={() => onNavigate(item.id)}
+            className={`${ITEM} ${itemTone(item.id === page)}`}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+        {devOptions && (
+          <button
+            type="button"
+            aria-current={page === 'dev' ? 'page' : undefined}
+            onClick={devOptions.onOpen}
+            className={`${ITEM} ${itemTone(page === 'dev')}`}
+          >
+            {DEV_NAV.icon}
+            {DEV_NAV.label}
+          </button>
+        )}
       </nav>
       <ActiveHere />
     </aside>

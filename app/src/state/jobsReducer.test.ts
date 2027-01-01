@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { JobError, JobEvent, JobRequest, JobSummary } from '../api/jobs';
+import type { JobError, JobEvent, JobRequest, JobResult, JobSummary } from '../api/jobs';
 import {
   initialJobs,
   isActive,
@@ -630,5 +630,50 @@ describe('adopt jobs', () => {
       title: "Couldn't adopt Node.js 26.13.1",
       detail: 'no node.exe in D:\\x',
     });
+  });
+});
+
+describe('the move job', () => {
+  const MOVE: JobRequest = { kind: 'move', toolchain: 'node', mode: 'everything', scan: 's' };
+  const moveStep = (index: number, st: 'copy' | 'remove' = 'copy'): JobsAction =>
+    ev({ jobId: 'j', type: 'step', step: st, name: 'nvm', index, total: 3, canStop: st !== 'remove' });
+  const end = (over: Partial<Extract<JobResult, { kind: 'move' }>> = {}): JobsAction =>
+    ev({
+      jobId: 'j',
+      type: 'state',
+      state: 'succeeded',
+      result: { kind: 'move', mode: 'everything', versions: ['22.24.0'], tools: ['serve'], left: [], ...over },
+    });
+  const settle: JobsAction = { type: 'summary', jobId: 'j', summary: null };
+  const finished = (last: JobsAction) => run([registered('j', MOVE, { watch: 'errors' }), last, settle]);
+
+  it('keeps the current step, and each one starts its own progress', () => {
+    const s = run([registered('j', MOVE), moveStep(1), progress(90, 100, 'copy'), moveStep(2)]);
+    expect(view(s).step).toMatchObject({ step: 'copy', name: 'nvm', index: 2, total: 3, canStop: true });
+    expect(view(s).progress).toBeNull();
+    const next = run([progress(10, 100, 'copy')], s);
+    expect(view(next).progress).toMatchObject({ done: 10 });
+  });
+
+  it('says what is in rigg now when nothing is left', () => {
+    expect(finished(end()).notices).toMatchObject([
+      { tone: 'success', title: 'Node 22 and 1 tool are in rigg now.', detail: 'Open a new terminal to use them.' },
+    ]);
+  });
+
+  it('has no notice when something is left: the window shows it', () => {
+    const left = [{ group: null, name: 'x', reason: 'manual' as const, message: 'm', step: null, retry: false }];
+    expect(finished(end({ left })).notices).toEqual([]);
+  });
+
+  it('a failure nobody watches says that nothing was removed', () => {
+    const s = run([
+      registered('j', MOVE),
+      ev({ jobId: 'j', type: 'state', state: 'failed', error: { code: 'io', message: 'Disk full.', hint: null } }),
+      settle,
+    ]);
+    expect(s.notices).toMatchObject([
+      { tone: 'error', title: "Couldn't move Node.js", detail: 'Disk full. Nothing was removed.' },
+    ]);
   });
 });

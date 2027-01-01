@@ -1,10 +1,12 @@
-import type { JobError, JobRequest, Stage } from '../../api/jobs';
+import type { ActionToolchainId, JobError, JobRequest, Stage } from '../../api/jobs';
 import type { InstalledVersion, Toolchain } from '../../api/toolchains';
 import { STAGE_ORDER, type JobView } from '../../state/jobsReducer';
 import { phaseAt } from './timeline';
+import { APP_NAME } from '../../brand';
 
 /** Node is the only toolchain with actions in M2; everything else stays disabled. */
-export const canAct = (t: Toolchain): boolean => t.id === 'node' && t.management === 'managed';
+export const canAct = (t: Toolchain): t is Toolchain & { id: ActionToolchainId } =>
+  t.id === 'node' && t.management === 'managed';
 
 /** rigg's configured default that is not what runs yet (not set up, or shadowed): it gets a tag instead of "Set default". */
 export const isRiggDefault = (t: Toolchain, v: InstalledVersion): boolean =>
@@ -28,7 +30,7 @@ export const STAGE_ACTIVITY: Record<Stage, string> = {
   download: 'Downloading',
   verify: 'Verifying the download',
   extract: 'Unpacking',
-  copy: 'Copying the folder into rigg',
+  copy: `Copying the folder into ${APP_NAME}`,
   npm: 'Running npm',
   finalize: 'Finishing up',
 };

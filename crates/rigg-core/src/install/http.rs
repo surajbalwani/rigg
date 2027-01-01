@@ -57,8 +57,18 @@ fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
     }
 }
 
+/// Developer mode's "no internet" switch (`docs/api/sandbox.md`): fail as a machine without
+/// a connection would, before anything is sent.
+fn online(url: &str) -> Result<()> {
+    if crate::sandbox::offline() {
+        return Err(dl_err(url, "io: No such host is known. (os error 11001)"));
+    }
+    Ok(())
+}
+
 /// GET a small resource into memory (at most `max` bytes). Requires HTTP 200.
 pub fn get_bytes(agent: &ureq::Agent, url: &str, max: u64) -> Result<Vec<u8>> {
+    online(url)?;
     let mut resp = agent.get(url).call().map_err(|e| dl_err(url, e))?;
     let status = resp.status().as_u16();
     if status != 200 {
@@ -159,6 +169,7 @@ fn download_inner(
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<Strategy> {
     cancel.check()?;
+    online(url)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(io_err(parent))?;
     }
@@ -479,7 +490,7 @@ fn fetch_once(
 #[cfg(test)]
 mod tests {
     use super::super::testutil::{
-        Reply, Request, TestServer, file_reply, pseudo_random, serve, serve_with,
+        DEAD_URL, Reply, Request, TestServer, file_reply, pseudo_random, serve, serve_with,
     };
     use super::*;
     use std::sync::Arc;
@@ -617,10 +628,7 @@ mod tests {
 
     #[test]
     fn get_bytes_to_a_closed_port_is_a_download_error() {
-        let dead = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            format!("http://{}/x", l.local_addr().unwrap())
-        };
+        let dead = format!("{DEAD_URL}/x");
         let err = get_bytes(&agent(), &dead, 10).unwrap_err();
         assert!(matches!(err, Error::Download(_)), "{err}");
         assert!(err.to_string().contains(&dead), "{err}");

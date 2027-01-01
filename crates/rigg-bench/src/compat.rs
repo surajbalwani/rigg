@@ -7,7 +7,7 @@ use std::time::Duration;
 fn shim_with_path(l: &Layout, tool: &str) -> Command {
     let mut c = l.shim_cmd(&l.home, tool);
     // Shims dir first on PATH, as a real install would have it.
-    let mut path = l.home.join("shims").into_os_string();
+    let mut path = rigg_core::paths::shims_dir_in(&l.home).into_os_string();
     path.push(";");
     path.push(std::env::var_os("PATH").unwrap_or_default());
     c.env("PATH", path);
@@ -26,7 +26,7 @@ pub fn run_compat(l: &Layout, native: bool) -> Result<Vec<Check>, String> {
     let exec_path = r.stdout.trim().to_string();
     let lower = exec_path.to_ascii_lowercase();
     let ok = r.code == Some(0)
-        && !lower.contains("\\shims\\")
+        && !lower.contains("\\bin\\node.exe")
         && lower.ends_with(&format!("\\versions\\node\\{version}\\node.exe"));
     checks.push(Check::new(
         "node -p process.execPath is the real path",

@@ -16,11 +16,15 @@ import {
 } from '../test/toolchains';
 import Toolchains from './Toolchains';
 
-afterEach(() => vi.restoreAllMocks());
+const onBrowse = vi.fn();
+afterEach(() => {
+  vi.restoreAllMocks();
+  onBrowse.mockReset();
+});
 
 function Host({ initial = null }: { initial?: ToolchainId | null }) {
   const [id, setId] = useState<ToolchainId | null>(initial);
-  return <Toolchains selectedId={id} onSelect={setId} now={TODAY} />;
+  return <Toolchains selectedId={id} onSelect={setId} onBrowse={onBrowse} now={TODAY} />;
 }
 
 const page = (initial: ToolchainId | null = null, value = ready(fixtureToolchains)) =>
@@ -30,7 +34,7 @@ const rail = () => screen.getByRole('navigation', { name: 'Your toolchains' });
 const railButtons = () =>
   within(rail())
     .getAllByRole('button')
-    .filter((b) => !/Add toolchain/.test(b.textContent ?? ''));
+    .filter((b) => !/Browse tools/.test(b.textContent ?? ''));
 const detail = (name: string) => screen.getByRole('region', { name });
 
 describe('rail', () => {
@@ -137,39 +141,20 @@ describe('rail', () => {
       expect(railButtons()[0]).toHaveFocus();
     });
 
-    it('Tab leaves the rail for the Add toolchain button', async () => {
+    it('Tab leaves the rail for the Browse tools button', async () => {
       const user = userEvent.setup();
       page();
       railButtons()[0].focus();
       await user.tab();
-      expect(within(rail()).getByRole('button', { name: 'Add toolchain' })).toHaveFocus();
+      expect(within(rail()).getByRole('button', { name: 'Browse tools' })).toHaveFocus();
     });
   });
 });
 
-describe('Add toolchain', () => {
-  it('opens a dialog listing only the absent toolchains', async () => {
-    const user = userEvent.setup();
-    page();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await user.click(within(rail()).getByRole('button', { name: 'Add toolchain' }));
-    const dialog = screen.getByRole('dialog', { name: 'Add a toolchain' });
-    expect(
-      within(dialog)
-        .getAllByRole('listitem')
-        .map((li) => li.textContent?.replace(/Install$/, '')),
-    ).toEqual(['Java', 'Go', 'Bun', 'Deno']);
-  });
-
-  it('closes with Escape and returns focus to the button', async () => {
-    const user = userEvent.setup();
-    page();
-    const add = within(rail()).getByRole('button', { name: 'Add toolchain' });
-    await user.click(add);
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(add).toHaveFocus();
-  });
+it('Browse tools leads to Browse on Home', async () => {
+  page();
+  await userEvent.setup().click(within(rail()).getByRole('button', { name: 'Browse tools' }));
+  expect(onBrowse).toHaveBeenCalledTimes(1);
 });
 
 describe('Node (managed)', () => {
@@ -380,7 +365,10 @@ describe('lifecycle timeline', () => {
   });
 
   it('defaults "today" to the current time', () => {
-    renderWithToolchains(<Toolchains selectedId="node" onSelect={() => {}} />, ready(fixtureToolchains));
+    renderWithToolchains(
+      <Toolchains selectedId="node" onSelect={() => {}} onBrowse={() => {}} />,
+      ready(fixtureToolchains),
+    );
     expect(screen.getByTestId('today-line')).toBeInTheDocument();
   });
 
@@ -420,20 +408,20 @@ describe('states', () => {
     expect(rescan).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the empty state with an Add that opens the dialog, and a Rescan', async () => {
+  it('shows the empty state with Browse tools and a Rescan', async () => {
     const rescan = vi.fn();
     const user = userEvent.setup();
     page(null, ready(makeReport(), { rescan }));
-    expect(screen.getByRole('heading', { name: 'No toolchains found yet' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "It's quiet in here" })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Your toolchains' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Rescan' }));
     expect(rescan).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: '+ Add toolchain' }));
-    expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(8);
+    await user.click(screen.getByRole('button', { name: 'Browse tools' }));
+    expect(onBrowse).toHaveBeenCalledTimes(1);
   });
 
   it('without the scan context at all it is the loading state', () => {
-    render(<Toolchains selectedId={null} onSelect={() => {}} />);
+    render(<Toolchains selectedId={null} onSelect={() => {}} onBrowse={() => {}} />);
     expect(screen.getByRole('status', { name: 'Scanning your toolchains' })).toBeInTheDocument();
   });
 });

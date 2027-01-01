@@ -4,10 +4,12 @@ use super::common::{Candidate, Detection, Env, gather, is_under, make_install, s
 use super::host::{Host, which_all};
 use super::types::{InstallKind, InstallSource, Issue, Management, Severity, ToolchainId};
 use crate::detect::npm::parse_version_output;
+use crate::movein::roots::{self, Folders};
 
 /// Version from `node -v` (`v24.22.3`).
 pub fn parse_version(out: &str) -> Option<String> {
-    parse_version_output("node", out)
+    // An error message is not a version.
+    parse_version_output("node", out).filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// `[defaults] node = "24.1.0"` from rigg's `config.toml`.
@@ -23,7 +25,7 @@ pub fn parse_default(config: &str) -> Option<String> {
 pub fn detect(host: &dyn Host, env: &Env) -> Detection {
     let tc = ToolchainId::Node;
     let versions_root = env.rigg_path("versions").map(|p| p.join("node"));
-    let shims = env.rigg_path("shims");
+    let shims = env.rigg_path(crate::paths::SHIMS_DIR_NAME);
 
     let mut base = Vec::new();
     if let Some(root) = &versions_root {
@@ -44,6 +46,18 @@ pub fn detect(host: &dyn Host, env: &Env) -> Detection {
         }
     }
 
+    // Every version a manager keeps, not only the one it has put on PATH.
+    let folders = Folders {
+        env: &|k| host.env(k),
+        list: &|p| host.list_dirs(p),
+        is_file: &|p| host.is_file(p),
+    };
+    let managed: Vec<_> = roots::MANAGERS
+        .iter()
+        .filter_map(|&source| Some((source, roots::find(source, &folders)?.1)))
+        .flat_map(|(source, dirs)| dirs.into_iter().map(move |d| (source, d)))
+        .collect();
+
     let hits = which_all(host, "node");
     let on_path = !hits.is_empty();
     let cands: Vec<Candidate> = hits
@@ -54,7 +68,7 @@ pub fn detect(host: &dyn Host, env: &Env) -> Detection {
             eligible: true,
         })
         .collect();
-    let g = gather(
+    let mut g = gather(
         host,
         env,
         tc,
@@ -64,15 +78,37 @@ pub fn detect(host: &dyn Host, env: &Env) -> Detection {
         &["-v"],
         &parse_version,
     );
+    // A version already listed through PATH (a manager's link) is not listed twice.
+    for (source, found) in managed {
+        let Some(version) = found.version else {
+            continue;
+        };
+        if !g
+            .installed
+            .iter()
+            .any(|i| i.version == version && i.source == source)
+        {
+            g.installed.push(make_install(
+                InstallKind::Runtime,
+                &version,
+                &found.dir.join("node.exe"),
+                source,
+            ));
+        }
+    }
 
     if g.installed.is_empty() {
-        return if on_path && !g.failed.is_empty() {
-            Detection::failed(format!(
-                "node was found at {} but `node -v` failed or timed out",
-                g.failed[0]
-            ))
-        } else {
-            Detection::absent()
+        // rigg's own `node` has nothing to run until rigg has a version: that is no failure.
+        let ours = |p: &str| {
+            shims
+                .as_deref()
+                .is_some_and(|s| is_under(std::path::Path::new(p), s))
+        };
+        return match g.failed.iter().find(|p| !ours(p)) {
+            Some(path) if on_path => Detection::failed(format!(
+                "node was found at {path} but `node -v` failed or timed out"
+            )),
+            _ => Detection::absent(),
         };
     }
 
@@ -118,11 +154,11 @@ fn shadow_issue(path: &str) -> Issue {
         id: "node.shadows-rigg".into(),
         severity: Severity::Warn,
         toolchain: ToolchainId::Node,
-        title: "A Node outside rigg shadows the rigg-managed ones".into(),
+        title: "Windows is using another Node.js, not the one in rigg".into(),
         detail: format!(
             "`node` on PATH resolves to {path}, so the versions rigg installed are not used."
         ),
-        fix: Some("rigg setup".into()),
+        fix: Some("rigg doctor".into()),
     }
 }
 
@@ -186,7 +222,7 @@ mod tests {
     #[test]
     fn rigg_installs_are_listed_and_the_shim_resolves_to_one() {
         let h = base()
-            .with_env("PATH", format!(r"{HOME}\shims").as_str())
+            .with_env("PATH", format!(r"{HOME}\bin").as_str())
             .dir(
                 format!(r"{HOME}\versions\node").as_str(),
                 &["24.12.0", "22.12.0", "junk"],
@@ -199,9 +235,9 @@ mod tests {
                 format!(r"{HOME}\versions\node\22.12.0\node.exe").as_str(),
                 1,
             )
-            .file(format!(r"{HOME}\shims\node.exe").as_str(), 1)
+            .file(format!(r"{HOME}\bin\node.exe").as_str(), 1)
             .out(
-                format!(r"{HOME}\shims\node.exe").as_str(),
+                format!(r"{HOME}\bin\node.exe").as_str(),
                 &["-v"],
                 "v22.12.0",
             );
@@ -220,7 +256,7 @@ mod tests {
         let h = base()
             .with_env(
                 "PATH",
-                r"C:\Program Files\nodejs;C:\Users\me\AppData\Local\rigg\shims",
+                r"C:\Program Files\nodejs;C:\Users\me\AppData\Local\rigg\bin",
             )
             .dir(format!(r"{HOME}\versions\node").as_str(), &["24.12.0"])
             .file(
@@ -233,6 +269,8 @@ mod tests {
         assert_eq!(d.installed.len(), 2);
         assert_eq!(d.issues.len(), 1);
         assert_eq!(d.issues[0].id, "node.shadows-rigg");
+        // Setup may be done already; only Doctor knows what helps.
+        assert_eq!(d.issues[0].fix.as_deref(), Some("rigg doctor"));
         assert_eq!(d.issues[0].severity, Severity::Warn);
     }
 
@@ -278,6 +316,28 @@ mod tests {
         assert!(d.failure.unwrap().contains(r"C:\n\node.exe"));
     }
 
+    /// What rigg's own `node` prints while rigg has no version to run.
+    const NO_VERSION: &str = "rigg: no Node.js version is set.\r\n";
+
+    #[test]
+    fn an_error_message_is_not_a_version() {
+        assert_eq!(parse_version(NO_VERSION), None);
+        assert_eq!(parse_version("node: not found"), None);
+    }
+
+    #[test]
+    fn rigg_with_no_version_yet_is_absent_and_not_a_failure() {
+        let shim = format!(r"{HOME}\bin\node.exe");
+        let h = base()
+            .with_env("PATH", format!(r"{HOME}\bin").as_str())
+            .file(&shim, 1)
+            .err(&shim, &["-v"], NO_VERSION);
+        let d = detect(&h, &Env::load(&h));
+        assert!(d.installed.is_empty(), "{:?}", d.installed);
+        assert_eq!(d.management, Management::Absent);
+        assert!(d.failure.is_none(), "{:?}", d.failure);
+    }
+
     #[test]
     fn a_path_entry_inside_the_rigg_versions_dir_is_not_double_counted() {
         let exe = format!(r"{HOME}\versions\node\24.12.0\node.exe");
@@ -289,6 +349,67 @@ mod tests {
         let d = detect(&h, &Env::load(&h));
         assert_eq!(d.installed.len(), 1);
         assert_eq!(d.active_path.as_deref(), Some(exe.as_str()));
+    }
+
+    fn versions(d: &Detection) -> Vec<(String, InstallSource)> {
+        d.installed
+            .iter()
+            .map(|v| (v.version.clone(), v.source))
+            .collect()
+    }
+
+    #[test]
+    fn every_version_of_a_manager_is_listed_and_not_only_the_one_on_path() {
+        let h = base()
+            .with_env("NVM_HOME", r"C:\Users\me\AppData\Roaming\nvm")
+            .with_env("NVM_SYMLINK", r"C:\nvm4w\nodejs")
+            .with_env("APPDATA", r"C:\Users\me\AppData\Roaming")
+            .with_env("PATH", r"C:\nvm4w\nodejs")
+            .dir(
+                r"C:\Users\me\AppData\Roaming\nvm",
+                &["v20.1.0", "v22.2.0", "vjunk", "temp"],
+            )
+            .file(r"C:\Users\me\AppData\Roaming\nvm\v20.1.0\node.exe", 1)
+            .file(r"C:\Users\me\AppData\Roaming\nvm\v22.2.0\node.exe", 1)
+            .file(r"C:\nvm4w\nodejs\node.exe", 1)
+            .out(r"C:\nvm4w\nodejs\node.exe", &["-v"], "v22.2.0")
+            // fnm in its default place, Volta where its variable says.
+            .dir(
+                r"C:\Users\me\AppData\Roaming\fnm\node-versions",
+                &["v18.0.0"],
+            )
+            .file(
+                r"C:\Users\me\AppData\Roaming\fnm\node-versions\v18.0.0\installation\node.exe",
+                1,
+            )
+            .with_env("VOLTA_HOME", r"D:\volta")
+            .dir(r"D:\volta\tools\image\node", &["16.20.2"])
+            .file(r"D:\volta\tools\image\node\16.20.2\node.exe", 1);
+        let d = detect(&h, &Env::load(&h));
+        let mut got = versions(&d);
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            got,
+            [
+                ("16.20.2".to_string(), InstallSource::Volta),
+                ("18.0.0".to_string(), InstallSource::Fnm),
+                ("20.1.0".to_string(), InstallSource::NvmWindows),
+                ("22.2.0".to_string(), InstallSource::NvmWindows),
+            ]
+        );
+        assert_eq!(d.active_path.as_deref(), Some(r"C:\nvm4w\nodejs\node.exe"));
+    }
+
+    #[test]
+    fn manager_versions_are_listed_even_with_no_node_on_path() {
+        let h = base()
+            .with_env("LOCALAPPDATA", r"C:\Users\me\AppData\Local")
+            .dir(r"C:\Users\me\AppData\Local\nvm", &["v20.1.0"])
+            .file(r"C:\Users\me\AppData\Local\nvm\v20.1.0\node.exe", 1);
+        let d = detect(&h, &Env::load(&h));
+        assert_eq!(d.management, Management::Managed);
+        assert_eq!(versions(&d).len(), 1);
+        assert!(d.active_path.is_none());
     }
 
     proptest! {

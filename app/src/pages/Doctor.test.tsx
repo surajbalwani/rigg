@@ -7,18 +7,18 @@ import { SetupProvider } from '../state/setup';
 import Doctor from './Doctor';
 
 let fake: FakeSetup;
-const onOpenSetup = vi.fn();
+const onOpenSettings = vi.fn();
 
 beforeEach(() => {
   fake = new FakeSetup({ scale: 0 });
   resetFakeSetup(fake);
-  onOpenSetup.mockReset();
+  onOpenSettings.mockReset();
 });
 
 const mount = () =>
   render(
     <SetupProvider>
-      <Doctor onOpenSetup={onOpenSetup} />
+      <Doctor onOpenSettings={onOpenSettings} />
     </SetupProvider>,
   );
 
@@ -30,9 +30,9 @@ describe('Doctor fixes and messages (S5)', () => {
   };
 
   it('a "Run: cmd" fix shows a Run label and the command in monospace, never "Fix: Run:"', async () => {
-    withChecks([{ id: 'shims', toolchain: null, status: 'warn', message: 'shims missing', fix: 'Run: rigg setup' }]);
+    withChecks([{ id: 'shims', toolchain: null, status: 'warn', message: 'files missing', fix: 'Run: rigg setup' }]);
     mount();
-    const li = (await screen.findByText('Shims missing')).closest('li')!;
+    const li = (await screen.findByText('Files missing')).closest('li')!;
     expect(li).toHaveTextContent('Run rigg setup');
     expect(li).not.toHaveTextContent('Fix');
     expect(li).not.toHaveTextContent('Run:');
@@ -42,18 +42,24 @@ describe('Doctor fixes and messages (S5)', () => {
 
   it('a sentence fix shows a Fix label and plain text', async () => {
     withChecks([
-      { id: 'shims', toolchain: null, status: 'warn', message: 'shims missing', fix: 'Open Set up rigg and confirm.' },
+      {
+        id: 'shims',
+        toolchain: null,
+        status: 'warn',
+        message: 'files missing',
+        fix: 'Open Settings and press Add to PATH.',
+      },
     ]);
     mount();
-    const li = (await screen.findByText('Shims missing')).closest('li')!;
-    const fix = within(li).getByText('Open Set up rigg and confirm.');
-    expect(li).toHaveTextContent('Fix Open Set up rigg and confirm.');
+    const li = (await screen.findByText('Files missing')).closest('li')!;
+    const fix = within(li).getByText('Open Settings and press Add to PATH.');
+    expect(li).toHaveTextContent('Fix Open Settings and press Add to PATH.');
     expect(fix.className).not.toMatch(/font-mono/);
   });
 
   it('capitalizes the first letter of messages, but not a leading path', async () => {
     withChecks([
-      { id: 'shims', toolchain: null, status: 'ok', message: 'shims are fine', fix: null },
+      { id: 'shims', toolchain: null, status: 'ok', message: 'files are fine', fix: null },
       {
         id: 'path',
         toolchain: null,
@@ -63,7 +69,7 @@ describe('Doctor fixes and messages (S5)', () => {
       },
     ]);
     mount();
-    expect(await screen.findByText('Shims are fine')).toBeInTheDocument();
+    expect(await screen.findByText('Files are fine')).toBeInTheDocument();
     expect(screen.getByText('C:\\Program Files\\nodejs\\node.exe runs first')).toBeInTheDocument();
   });
 });
@@ -77,10 +83,10 @@ describe('Doctor page', () => {
     const node = screen.getByRole('region', { name: 'Node.js' });
     expect(rigg.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const shims = within(rigg)
-      .getByText(/hims are not set up/)
+      .getByText(/ome of rigg's files are missing/)
       .closest('li')!;
     expect(shims).toHaveTextContent('Failed');
-    expect(shims).toHaveTextContent('Fix Open Set up rigg and confirm.');
+    expect(shims).toHaveTextContent('Fix Open Settings and press Add to PATH.');
     expect(
       within(node)
         .getByText(/igg's default Node\.js/)
@@ -129,19 +135,19 @@ describe('Doctor page', () => {
     expect(await screen.findByRole('region', { name: 'rigg' })).toBeInTheDocument();
   });
 
-  it('while setup is not ready, a card at the top opens the Set up screen', async () => {
+  it('while setup is not ready, a card at the top leads to Settings', async () => {
     const user = userEvent.setup();
     mount();
     const card = await screen.findByRole('region', { name: 'Setup needed' });
-    expect(card).toHaveTextContent(/isn't set up/);
-    await user.click(within(card).getByRole('button', { name: 'Set up rigg' }));
-    expect(onOpenSetup).toHaveBeenCalled();
+    expect(card).toHaveTextContent(/isn't on your PATH/);
+    await user.click(within(card).getByRole('button', { name: 'Open Settings' }));
+    expect(onOpenSettings).toHaveBeenCalled();
   });
 
-  it('says "needs repair" for a half-set-up PC', async () => {
+  it('says what is wrong on a half-set-up PC', async () => {
     resetFakeSetup(new FakeSetup({ scale: 0, userPath: `${SHIMS_DIR};${OLD_USER_PATH}` }));
     mount();
-    expect(await screen.findByRole('region', { name: 'Setup needed' })).toHaveTextContent(/needs repair/i);
+    expect(await screen.findByRole('region', { name: 'Setup needed' })).toHaveTextContent(/missing or out of date/i);
   });
 
   it('has no setup card once rigg is ready', async () => {

@@ -9,6 +9,7 @@ import { isActive } from '../state/jobsReducer';
 import { useSetup } from '../state/setup';
 import JobProgress from './JobProgress';
 import Modal, { BUTTON, PRIMARY } from './Modal';
+import { APP_NAME } from '../brand';
 
 export const PREVIEW_DEBOUNCE_MS = 300;
 
@@ -133,8 +134,8 @@ export default function InstallDialog({
                 }}
                 className={`h-8 rounded-full border px-3 text-[12px] font-medium transition ${
                   spec.trim() === p.spec
-                    ? 'border-accent/60 bg-accent/10 text-accent'
-                    : 'border-[#2a3430] bg-raised hover:brightness-125'
+                    ? 'border-transparent bg-selected text-fg'
+                    : 'border-line-3 text-muted hover:text-fg'
                 }`}
               >
                 {p.label}
@@ -216,7 +217,9 @@ export default function InstallDialog({
           )}
           {(result.setAsDefault || setDefaultDone) && (
             <div role="status" className="flex flex-col gap-1">
-              <p className="text-[13px] text-accent">rigg's default is now v{result.version}.</p>
+              <p className="text-[13px] text-accent">
+                {APP_NAME}'s default is now v{result.version}.
+              </p>
               {why && <p className="text-[12px] text-update">{why}</p>}
             </div>
           )}

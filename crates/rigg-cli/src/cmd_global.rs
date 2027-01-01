@@ -180,7 +180,7 @@ pub fn run(
     let lines = match (kind, arg) {
         (Some(k), Some(a)) => change(&ctx, node, k, a, &mut |e| match e {
             GlobalEvent::Stage(GlobalStage::Npm) => eprintln!("Running npm…"),
-            GlobalEvent::Stage(GlobalStage::Finalize) => eprintln!("Updating shims…"),
+            GlobalEvent::Stage(GlobalStage::Finalize) => eprintln!("Updating commands…"),
             GlobalEvent::Line(l) => eprintln!("  {l}"),
             GlobalEvent::Warn(w) => eprintln!("rigg: warning: {w}"),
         })?,
@@ -406,7 +406,7 @@ mod tests {
                 GlobalEvent::Stage(GlobalStage::Finalize)
             ]
         );
-        assert!(t.home.path().join("shims/tsc.exe").is_file());
+        assert!(t.home.path().join("bin/tsc.exe").is_file());
         let out = change(&ctx, None, Change::Update, "typescript", &mut |_| {}).unwrap();
         assert_eq!(
             out,
@@ -424,7 +424,7 @@ mod tests {
             out,
             ["Removed typescript from Node v22.5.0 (commands: tsc, tsserver)"]
         );
-        assert!(!t.home.path().join("shims/tsc.exe").exists());
+        assert!(!t.home.path().join("bin/tsc.exe").exists());
     }
 
     #[test]

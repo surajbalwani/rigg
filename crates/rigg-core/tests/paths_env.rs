@@ -82,7 +82,7 @@ fn rigg_home_wins_and_everything_hangs_off_it() {
     let e = env_with_home(t.path());
     let _ = &e;
     assert_eq!(paths::home().unwrap(), t.path());
-    assert_eq!(paths::shims_dir().unwrap(), t.path().join("shims"));
+    assert_eq!(paths::shims_dir().unwrap(), t.path().join("bin"));
     assert_eq!(paths::versions_dir().unwrap(), t.path().join("versions"));
     assert_eq!(paths::cache_dir().unwrap(), t.path().join("cache"));
     assert_eq!(paths::config_file().unwrap(), t.path().join("config.toml"));
@@ -149,7 +149,7 @@ fn unicode_localappdata() {
     );
     assert_eq!(
         paths::shims_dir().unwrap(),
-        PathBuf::from("C:\\Users\\J\u{f6}rg \u{65e5}\u{672c}\\AppData\\Local\\rigg\\shims")
+        PathBuf::from("C:\\Users\\J\u{f6}rg \u{65e5}\u{672c}\\AppData\\Local\\rigg\\bin")
     );
 }
 

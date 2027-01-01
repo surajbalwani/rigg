@@ -44,8 +44,8 @@ fn run_as(name: &str) -> i32 {
                 .any(|r| r.eq_ignore_ascii_case(name)) =>
         {
             eprintln!(
-                "rigg-shim: '{name}' is not a known tool. This binary must be copied to the shims \
-                 directory as node.exe, npm.exe, npx.exe, ..."
+                "rigg-shim: '{name}' is not a known tool. rigg runs this program under other names, \
+                 such as node.exe. Reinstall rigg if one of them shows this message."
             );
             return 1;
         }
@@ -364,7 +364,7 @@ fn refresh_globals(home: &Path, version: &str, source: &Path) -> Vec<String> {
     match rigg_core::globals::refresh_bins(home, version, Some(source)) {
         Ok(r) => r.warnings,
         Err(e) => vec![format!(
-            "could not update the shims for global packages: {e}"
+            "could not update the commands of your global packages: {e}"
         )],
     }
 }
@@ -1096,7 +1096,7 @@ mod tests {
         let src = r.work().join("rigg-shim.exe");
         std::fs::write(&src, b"shim").unwrap();
         assert!(refresh_globals(r.home.path(), "22.12.0", &src).is_empty());
-        assert!(r.home.path().join("shims").join("tsc.exe").is_file());
+        assert!(r.home.path().join("bin").join("tsc.exe").is_file());
         assert!(d.join("rigg-bins.json").is_file());
         let w = refresh_globals(r.home.path(), "22.12.0", &r.work().join("none.exe"));
         assert_eq!(w.len(), 1, "{w:?}");

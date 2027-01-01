@@ -5,6 +5,7 @@ import { useJob, useJobs } from '../../state/jobs';
 import { isActive } from '../../state/jobsReducer';
 import { parentDir } from '../setup/model';
 import { errorText, type ErrorText } from './actions';
+import { APP_NAME } from '../../brand';
 
 /**
  * Confirms removing one version. When it is rigg's configured default, the dialog says so up front and the
@@ -52,7 +53,7 @@ export default function UninstallDialog({
         </p>
         {isRiggDefault && (
           <p className="text-[13px] leading-relaxed text-update">
-            v{version.version} is rigg's default. After uninstalling, no default is set until you choose another.
+            v{version.version} is {APP_NAME}'s default. After uninstalling, no default is set until you choose another.
           </p>
         )}
         {err && failed && (
@@ -85,7 +86,7 @@ export default function UninstallDialog({
 function defaultRefusalText(toolchain: Toolchain, version: InstalledVersion): ErrorText {
   return {
     title: "That didn't work",
-    message: `${toolchain.name} ${version.version} is rigg's default version.`,
+    message: `${toolchain.name} ${version.version} is ${APP_NAME}'s default version.`,
     hint: 'Uninstalling it leaves no default set.',
   };
 }

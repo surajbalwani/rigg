@@ -1,7 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Management, Toolchain, ToolchainId, ToolchainsReport } from '../api/toolchains';
-import AddToolchainDialog from '../components/AddToolchainDialog';
 import Sidebar from '../components/Sidebar';
 import {
   ALL_IDS,
@@ -106,7 +105,7 @@ describe.each(SEEDS)('random report, seed %i', (seed) => {
       expect(body.includes(`ghost-${t.id}`), `${t.id} pin note`).toBe(surfaced);
     }
     if (present.length === 0) {
-      expect(screen.getByRole('heading', { name: 'No toolchains found yet' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: "It's quiet in here" })).toBeInTheDocument();
       return;
     }
     const list = screen.getByRole('list', { name: 'Toolchains' });
@@ -118,7 +117,7 @@ describe.each(SEEDS)('random report, seed %i', (seed) => {
 
   it('the Toolchains rail shows exactly the present toolchains and never an absent one', () => {
     const { container } = renderWithToolchains(
-      <Toolchains selectedId={null} onSelect={() => {}} now={TODAY} />,
+      <Toolchains selectedId={null} onSelect={() => {}} onBrowse={() => {}} now={TODAY} />,
       ready(report),
     );
     expectNoAbsent(container);
@@ -139,28 +138,6 @@ describe.each(SEEDS)('random report, seed %i', (seed) => {
   });
 });
 
-describe('the Add dialog is the only place absent toolchains appear', () => {
-  it('lists exactly the absent ones', () => {
-    for (const seed of SEEDS.slice(0, 20)) {
-      const report = randomReport(seed);
-      const absent = report.toolchains.filter((t) => t.management === 'absent');
-      const { unmount } = render(
-        <>
-          {/* the dialog is mounted directly: it is opened from Home and Toolchains by the same component */}
-          <DialogProbe report={report} />
-        </>,
-      );
-      const items = screen.queryAllByRole('listitem');
-      expect(items.map((li) => li.textContent?.replace(/Install$/, ''))).toEqual(absent.map((t) => NAME[t.id]));
-      unmount();
-    }
-  });
-});
-
-function DialogProbe({ report }: { report: ToolchainsReport }) {
-  return <AddToolchainDialog toolchains={report.toolchains} onClose={() => {}} />;
-}
-
 describe('relevant absent toolchains surface as notes, never as cards', () => {
   it('shows the pin note, a warn issue, and a chip in Projects, but no card or rail entry', () => {
     const report = makeReport({ node: {} });
@@ -173,7 +150,10 @@ describe('relevant absent toolchains surface as notes, never as cards', () => {
     expect(screen.getByText('Bun warning')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Toolchains' })).queryByText('Zed Bun')).not.toBeInTheDocument();
     unmount();
-    renderWithToolchains(<Toolchains selectedId={null} onSelect={() => {}} now={TODAY} />, ready(report));
+    renderWithToolchains(
+      <Toolchains selectedId={null} onSelect={() => {}} onBrowse={() => {}} now={TODAY} />,
+      ready(report),
+    );
     expect(
       within(screen.getByRole('navigation', { name: 'Your toolchains' })).queryByText('Zed Bun'),
     ).not.toBeInTheDocument();

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { inactiveReason } from '../pages/setup/model';
 import { sameDir, shadowFor } from '../pages/toolchains/adopt';
 import { useJobs } from '../state/jobs';
-import { useSetup } from '../state/setup';
+import { useReadOnly, useSetup } from '../state/setup';
 import type { Notice } from '../state/jobsReducer';
 
 const TONE: Record<Notice['tone'], string> = {
@@ -19,6 +19,7 @@ export const AUTO_DISMISS_MS = 8000;
 export default function NoticeTray() {
   const { notices, dismissNotice, start } = useJobs();
   const setup = useSetup().state;
+  const readOnly = useReadOnly();
   const status = setup.status === 'ready' ? setup.setup : null;
   return (
     <div
@@ -38,7 +39,7 @@ export default function NoticeTray() {
         return (
           <Toast
             key={n.id}
-            notice={n}
+            notice={readOnly ? { ...n, action: null } : n}
             why={why}
             next={next}
             onDismiss={() => dismissNotice(n.id)}

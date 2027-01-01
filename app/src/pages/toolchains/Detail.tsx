@@ -6,6 +6,7 @@ import JobProgress from '../../components/JobProgress';
 import { BUTTON } from '../../components/Modal';
 import ToolchainLogo from '../../components/ToolchainLogo';
 import { TONE_TEXT } from '../../components/tone';
+import ActionButton from '../../components/ActionButton';
 import { useJobs } from '../../state/jobs';
 import { useSetup } from '../../state/setup';
 import { isActive, type JobView } from '../../state/jobsReducer';
@@ -25,6 +26,7 @@ import {
 } from './model';
 import LifecycleTimeline, { phaseDisplayTone } from './LifecycleTimeline';
 import { formatDate, parseDate } from './timeline';
+import { APP_NAME } from '../../brand';
 
 /** The right side of the Toolchains page: one template for every toolchain. */
 export default function Detail({ toolchain: t, today }: { toolchain: Toolchain; today: number }) {
@@ -91,21 +93,16 @@ function Header({ toolchain: t, onInstall }: { toolchain: Toolchain; onInstall: 
       <div className="flex flex-wrap gap-2">
         {canAct(t) ? (
           <>
-            <button
-              type="button"
+            <ActionButton
               disabled={ltsRunning}
               onClick={() => void start({ kind: 'install', toolchain: 'node', spec: 'lts/*' })}
               className={`${BUTTON} h-10 rounded-control text-[14px] font-semibold`}
             >
               {ltsRunning ? 'Installing…' : 'Install latest LTS'}
-            </button>
-            <button
-              type="button"
-              onClick={onInstall}
-              className={`${BUTTON} h-10 rounded-control text-[14px] font-semibold`}
-            >
+            </ActionButton>
+            <ActionButton onClick={onInstall} className={`${BUTTON} h-10 rounded-control text-[14px] font-semibold`}>
               Install version
-            </button>
+            </ActionButton>
           </>
         ) : (
           t.management === 'managed' && <DisabledButton label="Install version" title={notYet(t.name)} />
@@ -138,8 +135,8 @@ function Banner({ toolchain: t }: { toolchain: Toolchain }) {
       </svg>
       <p className="text-[13px] leading-relaxed">
         {delegated
-          ? `${manager} manages ${t.name}, and rigg keeps it that way. rigg shows your installs and the projects that pin one; updates still go through ${manager}.`
-          : `rigg found these ${t.name} installs but doesn't manage ${t.name} yet. For now it shows what's installed and flags versions that no longer get security fixes.`}
+          ? `${manager} manages ${t.name}, and ${APP_NAME} keeps it that way. ${APP_NAME} shows your installs and the projects that pin one; updates still go through ${manager}.`
+          : `${APP_NAME} found these ${t.name} installs but doesn't manage ${t.name} yet. For now it shows what's installed and flags versions that no longer get security fixes.`}
       </p>
     </div>
   );
@@ -162,7 +159,7 @@ export function rowAction(t: Toolchain, v: InstalledVersion): string | null {
 
 function sourceDetail(t: Toolchain, v: InstalledVersion): string {
   const parts = [SOURCE_LABEL[v.source], v.path];
-  if (t.management === 'managed' && v.source !== 'rigg') parts.push('outside rigg');
+  if (t.management === 'managed' && v.source !== 'rigg') parts.push(`outside ${APP_NAME}`);
   if (v.phase === 'eol' && v.eolDate) {
     const d = parseDate(v.eolDate);
     if (!Number.isNaN(d)) parts.push(`end of life since ${formatDate(d)}`);
@@ -247,8 +244,7 @@ function RowActions({
   return (
     <div className="flex flex-wrap justify-end gap-2">
       {suggestion && (
-        <button
-          type="button"
+        <ActionButton
           className={small}
           onClick={() => {
             const a = suggestion.action;
@@ -258,29 +254,28 @@ function RowActions({
           }}
         >
           {suggestion.label}
-        </button>
+        </ActionButton>
       )}
       {v.source !== 'rigg' ? (
-        <button type="button" className={small} onClick={() => onAdopt(v)}>
+        <ActionButton className={small} onClick={() => onAdopt(v)}>
           Adopt
-        </button>
+        </ActionButton>
       ) : (
         !v.isDefault && (
           <>
             {!isRiggDefault(t, v) && (
-              <button
-                type="button"
+              <ActionButton
                 className={small}
                 onClick={() =>
                   void start({ kind: 'set-default', toolchain: 'node', version: v.version }, { version: v.version })
                 }
               >
                 Set default
-              </button>
+              </ActionButton>
             )}
-            <button type="button" className={small} onClick={() => onRemove(v)}>
+            <ActionButton className={small} onClick={() => onRemove(v)}>
               Uninstall
-            </button>
+            </ActionButton>
           </>
         )
       )}
@@ -332,14 +327,14 @@ function InstalledList({
                     )}
                     {v.isDefault && <span className={`text-[11px] font-semibold ${TONE_TEXT.accent}`}>active</span>}
                     {isRiggDefault(t, v) && (
-                      <span className={`text-[11px] font-semibold ${TONE_TEXT.accent}`}>rigg default</span>
+                      <span className={`text-[11px] font-semibold ${TONE_TEXT.accent}`}>{APP_NAME} default</span>
                     )}
                   </div>
                   <p className="mt-1 break-words text-[12px] text-muted">{sourceDetail(t, v)}</p>
                   {isRiggDefault(t, v) && why && <p className="mt-1 break-words text-[12px] text-update">{why}</p>}
                   {t.management === 'managed' && copiedIntoRigg(t, v) && (
                     <>
-                      <p className="mt-1 text-[12px] text-accent">copied into rigg</p>
+                      <p className="mt-1 text-[12px] text-accent">copied into {APP_NAME}</p>
                       {shadow && <p className="mt-1 break-words text-[12px] text-update">{shadow.fixAdopted}</p>}
                     </>
                   )}

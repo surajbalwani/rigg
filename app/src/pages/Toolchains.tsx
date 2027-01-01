@@ -1,7 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { ToolchainId } from '../api/toolchains';
-import AddToolchainDialog from '../components/AddToolchainDialog';
-import { ADD_BUTTON_CLASS, Bone, ErrorPanel, NoToolchains } from '../components/ScanStates';
+import { Bone, ErrorPanel, NoToolchains } from '../components/ScanStates';
 import ToolchainLogo from '../components/ToolchainLogo';
 import { TONE_TEXT } from '../components/tone';
 import { useToolchains } from '../state/toolchains';
@@ -12,16 +11,18 @@ import { managementLabel, managementTone, presentToolchains } from './toolchains
 export default function Toolchains({
   selectedId,
   onSelect,
+  onBrowse,
   now,
 }: {
   /** Which toolchain to show. Falls back to the first one present when it is null or not present. */
   selectedId: ToolchainId | null;
   onSelect: (id: ToolchainId) => void;
+  /** Opens Browse on Home. */
+  onBrowse: () => void;
   /** "Today" in UTC ms; defaults to the current time. Tests pin it. */
   now?: number;
 }) {
   const { state, scanning, rescan } = useToolchains();
-  const [adding, setAdding] = useState(false);
   const rail = useRef(new Map<ToolchainId, HTMLButtonElement>());
 
   if (state.status === 'loading') {
@@ -50,22 +51,13 @@ export default function Toolchains({
     );
   }
 
-  const all = state.report.toolchains;
-  const present = presentToolchains(all);
-  const addDialog = adding ? <AddToolchainDialog toolchains={all} onClose={() => setAdding(false)} /> : null;
+  const present = presentToolchains(state.report.toolchains);
 
   if (present.length === 0) {
     return (
       <div className="flex flex-col gap-6">
         <PageTitle action={<RescanButton scanning={scanning} onClick={rescan} />} />
-        <NoToolchains
-          action={
-            <button type="button" onClick={() => setAdding(true)} className={ADD_BUTTON_CLASS}>
-              + Add toolchain
-            </button>
-          }
-        />
-        {addDialog}
+        <NoToolchains onBrowse={onBrowse} />
       </div>
     );
   }
@@ -105,7 +97,7 @@ export default function Toolchains({
               onClick={() => onSelect(t.id)}
               onKeyDown={(e) => move(e, i)}
               className={`flex items-center gap-3 rounded-xl border p-3 text-left transition-colors ${
-                current ? 'border-accent/40 bg-raised' : 'border-line-2 hover:bg-raised'
+                current ? 'border-transparent bg-selected' : 'border-line-2 hover:bg-raised'
               }`}
             >
               <ToolchainLogo id={t.id} size={34} />
@@ -121,15 +113,14 @@ export default function Toolchains({
         })}
         <button
           type="button"
-          onClick={() => setAdding(true)}
+          onClick={onBrowse}
           className="mt-1.5 inline-flex h-10 items-center justify-center gap-2 rounded-control border border-dashed border-[#2a3430] text-[13px] font-medium text-[#a9b5b0] transition hover:text-fg"
         >
-          <span aria-hidden="true">+</span> Add toolchain
+          Browse tools
         </button>
       </nav>
       {/* eslint-disable-next-line react-hooks/purity -- `now` is injected by tests; the app reads the clock at render on purpose */}
       <Detail key={selected.id} toolchain={selected} today={now ?? Date.now()} />
-      {addDialog}
     </div>
   );
 }
