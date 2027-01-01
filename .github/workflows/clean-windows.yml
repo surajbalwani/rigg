@@ -1,0 +1,90 @@
+name: Clean Windows
+
+# Real installs and uninstalls on machines that are thrown away afterwards: rigg's installer,
+# and moving other Node.js managers into rigg. Slow, so only when that code changes, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: ["dependabot/**"]
+    paths:
+      - ".github/workflows/clean-windows.yml"
+      - "scripts/clean-windows.ps1"
+      - "scripts/build-installer.ps1"
+      - "app/src-tauri/windows/**"
+      - "app/src-tauri/tauri*.json"
+      - "crates/rigg-core/src/installer.rs"
+      - "crates/rigg-core/src/setup.rs"
+      - "crates/rigg-core/src/movein/**"
+      - "crates/rigg-core/src/platform/**"
+      - "crates/rigg-core/tests/clean_windows.rs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clean-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  installer:
+    name: Installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Frontend install
+        working-directory: app
+        run: npm ci
+
+      - name: Build the installer
+        run: ./scripts/build-installer.ps1
+
+      - name: Install, update and uninstall
+        run: ./scripts/clean-windows.ps1 -Case installer
+
+  move:
+    name: Move ${{ matrix.case }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [node, node-fresh, nvm1, nvm2, volta, fnm, scoop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: clean-windows-move
+
+      - name: Build
+        run: |
+          cargo build -p rigg-shim --locked
+          cargo test -p rigg-core --test clean_windows --locked --no-run
+
+      - name: Move it into rigg
+        env:
+          CASE: ${{ matrix.case }}
+        run: ./scripts/clean-windows.ps1 -Case $env:CASE
