@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [node, node-fresh, nvm1, nvm2, volta, fnm, scoop]
+        case: [node, node-fresh, nvm1, nvm2, nvm2-root, nvm2-link, volta, fnm, scoop, choco]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
