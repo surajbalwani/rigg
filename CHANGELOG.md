@@ -2,6 +2,10 @@
 
 What changed in each version of rigg, newest first. The release notes on GitHub are taken from here.
 
+## Unreleased
+
+- Projects: pick the folders your code is in to see which Node.js each project needs. Install everything that is missing with one button, or change a project's version.
+
 ## 0.1.0
 
 The first release, a preview for Node.js on Windows.

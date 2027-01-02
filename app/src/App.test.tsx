@@ -7,6 +7,7 @@ import { FakeJobRunner, resetFakeRunner } from './api/fakeJobs';
 import { FakeMove, resetFakeMove } from './api/fixtures/move';
 import { FakeSandbox, resetFakeSandbox } from './api/fixtures/sandbox';
 import { FakeSetup, resetFakeSetup } from './api/fixtures/setup';
+import { resetFakeUpdates } from './api/fixtures/updates';
 import { MOVE_SKIPPED_KEY } from './state/move';
 import { JOB_EVENT } from './api/jobs';
 import { makeReport, makeTool } from './test/builders';
@@ -55,18 +56,27 @@ describe('App', () => {
     expect(screen.getByRole('status', { name: 'Scanning your toolchains' })).toBeInTheDocument();
   });
 
-  it.each([['Projects', 'Projects', 'No projects yet']])(
-    'navigating to %s shows its placeholder page',
-    async (label, heading, empty) => {
-      const user = userEvent.setup();
-      await open();
-      await user.click(nav(label));
-      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
-      expect(screen.getByText(empty)).toBeInTheDocument();
-      expect(nav(label)).toHaveAttribute('aria-current', 'page');
-      expect(nav('Home')).not.toHaveAttribute('aria-current');
-    },
-  );
+  it('navigating to Projects shows the real page (browser fixtures)', async () => {
+    const user = userEvent.setup();
+    await open();
+    await user.click(nav('Projects'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Install both' })).toBeInTheDocument();
+    expect(nav('Projects')).toHaveAttribute('aria-current', 'page');
+    expect(nav('Home')).not.toHaveAttribute('aria-current');
+  });
+
+  it('a downloaded update shows in the sidebar, and Settings has an Updates section', async () => {
+    window.history.replaceState(null, '', '/?update=ready');
+    resetFakeUpdates();
+    const user = userEvent.setup();
+    await open();
+    expect(await screen.findByText(/is ready/)).toBeInTheDocument();
+    await user.click(nav('Settings'));
+    expect(await screen.findByRole('region', { name: 'Updates' })).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+    resetFakeUpdates();
+  });
 
   it('Doctor and Settings are real pages', async () => {
     const user = userEvent.setup();

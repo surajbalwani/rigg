@@ -677,3 +677,21 @@ describe('the move job', () => {
     ]);
   });
 });
+
+describe('pin-project jobs', () => {
+  const PIN: JobRequest = { kind: 'pin-project', toolchain: 'node', dir: 'C:\\code\\alpha', spec: '24' };
+
+  it('say which project now uses which version', () => {
+    const s = run([registered('j', PIN)]).jobs.j;
+    const result: JobResult = { kind: 'pin-project', file: 'C:\\code\\alpha\\.nvmrc', spec: '24', installed: false };
+    expect(noticeFor({ ...s, state: 'succeeded', result })).toMatchObject({
+      tone: 'success',
+      title: 'alpha now uses Node.js 24',
+    });
+  });
+
+  it('say the version could not be changed when nobody watches', () => {
+    const s = run([registered('j', PIN)]).jobs.j;
+    expect(noticeFor({ ...s, state: 'failed' }).title).toBe("Couldn't change the version");
+  });
+});

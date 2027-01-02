@@ -219,7 +219,7 @@ For each finding it offers: adopt (import the version into rigg and its global p
 
 ### Project scan
 
-Walks user-selected roots, finds projects by marker files, and records which versions each pins. It shows mismatches (pinned version not installed) and suggests IDEs and extensions based on markers, for example a `.sln` leading to Visual Studio, Rider, or VS Code with C# Dev Kit. Installs go through winget. The scan is read-only and local.
+Walks user-selected roots, finds projects by marker files, and records which versions each pins. It shows mismatches (pinned version not installed) and suggests IDEs and extensions based on markers, for example a `.sln` leading to Visual Studio, Rider, or VS Code with C# Dev Kit. Installs go through winget. The scan is read-only and local. Built so far, for Node.js: `docs/api/projects.md`.
 
 ## 11. Milestones
 
@@ -237,4 +237,4 @@ Python, Java, and Go providers, plus macOS and Linux, follow M4.
 
 - Exact .NET install location strategy and `DOTNET_ROOT` handling (decide in M3).
 - Code signing for shims and the installer.
-- Auto-update channel and mechanism for the app and the CLI.
+- ~~Auto-update~~: decided, see `docs/api/updates.md`. The app and the CLI update together.

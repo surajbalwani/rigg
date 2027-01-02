@@ -514,6 +514,72 @@ test('release.yml builds without caches, which other runs could have written to'
   }
 });
 
+// ---- 12d: updates (docs/api/updates.md) ----------------------------------------------------
+
+const KEY_ENV = ['TAURI_SIGNING_PRIVATE_KEY', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD'];
+
+test('the signing secrets are only in the environment of the step that builds', () => {
+  const { text, jobs: r } = release();
+  const build = r.build.steps.find((s) => s.run.some((c) => c.includes('build-installer.ps1')));
+  assert.deepEqual(build.env, Object.fromEntries(KEY_ENV.map((k) => [k, `\${{ secrets.${k} }}`])));
+  assert.equal([...text.matchAll(/secrets\./g)].length, KEY_ENV.length, 'no secret anywhere else');
+  for (const [file, other] of Object.entries(WORKFLOWS)) {
+    if (file !== 'release.yml') assert.doesNotMatch(other, /TAURI_SIGNING/, file);
+  }
+});
+
+test('release.yml puts no ${{ }} into a run script', () => {
+  for (const s of Object.values(release().jobs).flatMap((j) => j.steps)) {
+    for (const cmd of s.run) assert.ok(!cmd.includes('${{'), cmd);
+  }
+});
+
+test('the update files are made only when the key is there', () => {
+  const extra = JSON.parse(read('app', 'src-tauri', 'tauri.updater.conf.json'));
+  assert.equal(extra.bundle.createUpdaterArtifacts, true);
+  for (const file of ['tauri.conf.json', 'tauri.bundle.conf.json']) {
+    assert.doesNotMatch(read('app', 'src-tauri', file), /createUpdaterArtifacts/, file);
+  }
+  const script = read('scripts', 'build-installer.ps1');
+  assert.match(script, /if \(\$env:TAURI_SIGNING_PRIVATE_KEY\) \{[^}]*tauri\.updater\.conf\.json/);
+});
+
+test('the build writes latest.json and hands it on with the signature', () => {
+  const { jobs: r } = release();
+  const run = r.build.steps.flatMap((s) => s.run);
+  const at = (part) => run.findIndex((c) => c.includes(part));
+  assert.ok(at('build-installer.ps1') >= 0 && at('node scripts/update-manifest.mjs target/release/bundle/nsis') > at('build-installer.ps1'));
+  const upload = r.build.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+  for (const path of ['*-setup.exe', '*-setup.exe.sig', 'latest.json']) {
+    assert.ok(upload.text.includes(`target/release/bundle/nsis/${path}\n`), path);
+  }
+});
+
+test('the draft is a normal release with the update files, and the checksums of the installer', () => {
+  const run = release().jobs.draft.steps.flatMap((s) => s.run);
+  const create = run.find((c) => c.startsWith('gh release create'));
+  assert.doesNotMatch(create, /--prerelease/, '"latest" skips pre-releases');
+  assert.match(create, / installer\/\* /);
+  assert.ok(run.some((c) => c.includes('sha256sum -- *-setup.exe > SHA256SUMS.txt')));
+  const needed = run.findIndex((c) => c.startsWith('test -f installer/latest.json'));
+  assert.ok(needed >= 0 && needed < run.indexOf(create), 'no release without update files');
+});
+
+test('the app looks for updates at the latest release, checks a key, and runs the installer passively', () => {
+  const conf = JSON.parse(read('app', 'src-tauri', 'tauri.conf.json'));
+  const updater = conf.plugins.updater;
+  assert.deepEqual(updater.endpoints, ['https://github.com/surajbalwani/rigg/releases/latest/download/latest.json']);
+  assert.equal(typeof updater.pubkey, 'string');
+  assert.equal(updater.windows.installMode, 'passive');
+  assert.doesNotMatch(read('app', 'src-tauri', 'capabilities', 'default.json'), /updater|dialog/);
+});
+
+test('the installer opens the app again after a passive update (/P /UPDATE /R)', () => {
+  const nsi = read('app', 'src-tauri', 'windows', 'installer.nsi');
+  const success = nsi.match(/^Function \.onInstSuccess\n[\s\S]*?^FunctionEnd$/m)?.[0] ?? '';
+  assert.match(success, /\$PassiveMode = 1[\s\S]*GetOptions\} \$CMDLINE "\/R"[\s\S]*RunAsUser "\$INSTDIR\\\$\{MAINBINARYNAME\}\.exe"/);
+});
+
 // ---- 13: optional git hook (lefthook) -----------------------------------------------------
 
 test('lefthook.yml: fast, parallel, staged-files-only pre-commit checks', () => {

@@ -13,6 +13,7 @@ pub mod movein;
 pub mod ops;
 pub mod paths;
 pub mod platform;
+pub mod projects;
 pub mod provider;
 pub mod resolve;
 pub mod sandbox;

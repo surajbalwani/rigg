@@ -5,6 +5,7 @@ import { useMove } from '../state/move';
 import { useAddToPath, useSetup } from '../state/setup';
 import { Command } from './move/Command';
 import { summary } from './move/model';
+import Updates from './settings/Updates';
 import UndoDialog from './setup/UndoDialog';
 import { STATE_LABEL, stateSummary } from './setup/model';
 import { APP_NAME } from '../brand';
@@ -127,6 +128,7 @@ export default function Settings({ onMove }: { onMove: () => void }) {
           )}
         </div>
       </section>
+      <Updates />
       {undoing && (
         <UndoDialog
           onClose={() => setUndoing(false)}

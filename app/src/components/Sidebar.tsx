@@ -2,6 +2,7 @@ import { useToolchains } from '../state/toolchains';
 import { presentToolchains } from '../pages/toolchains/model';
 import { DEV_NAV, NAV, type PageId } from './nav';
 import { ToolchainGlyph } from './ToolchainLogo';
+import UpdateLine from './UpdateLine';
 
 const ITEM = 'flex h-10 items-center gap-3 rounded-control px-3 text-left text-[14px] font-medium transition-colors';
 const itemTone = (selected: boolean) => (selected ? 'bg-selected text-fg' : 'text-muted hover:text-fg');
@@ -42,6 +43,7 @@ export default function Sidebar({ page, onNavigate, devOptions }: SidebarProps) 
         )}
       </nav>
       <ActiveHere />
+      <UpdateLine />
     </aside>
   );
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeJobRunner, applyFakeChanges, fakeResolve, getFakeRunner, resetFakeRunner } from './fakeJobs';
 import { fixtureToolchains } from './fixtures/toolchains';
-import type { ChangedEvent, JobEvent, JobSummary, Stage } from './jobs';
+import type { ChangedEvent, JobEvent, JobRequest, JobSummary, Stage } from './jobs';
 
 afterEach(() => {
   resetFakeRunner();
@@ -197,14 +197,12 @@ describe('the install sequence', () => {
 
   it('a job kind the fake does not run fails as unsupported, in plain words (no milestone talk)', async () => {
     const { summary } = await run(new FakeJobRunner({ scale: 0 }), {
-      kind: 'pin-project',
+      kind: 'something-new',
       toolchain: 'node',
-      dir: 'C:\\x',
-      spec: '22',
-    });
+    } as unknown as JobRequest);
     expect(summary).toMatchObject({
       state: 'failed',
-      error: { code: 'unsupported', message: '"pin-project" isn\'t supported yet.' },
+      error: { code: 'unsupported', message: '"something-new" isn\'t supported yet.' },
     });
   });
 });
