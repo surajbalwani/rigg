@@ -21,6 +21,12 @@ tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 rigg-core.workspace = true
+semver.workspace = true
+toml.workspace = true
+# Updates (docs/api/updates.md), called from Rust only. No `zip`: the update is the installer itself.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# The folder picker of the Projects page (docs/api/projects.md), called from Rust only.
+tauri-plugin-dialog = "2"
 
 [dev-dependencies]
 tempfile.workspace = true

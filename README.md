@@ -34,14 +34,15 @@ The desktop app does the same with buttons. rigg keeps everything in `%LOCALAPPD
 - **Move into rigg.** If you already have Node.js (the Node installer, nvm-windows, fnm, Volta, Scoop, Chocolatey), the app can bring your versions and global tools into rigg and remove the old ones, or start fresh. Where it can't remove something, it says how.
 - **Doctor.** Finds PATH conflicts, such as an installer Node in `C:\Program Files\nodejs` that runs before rigg, and says how to fix each one.
 - **Adopt.** Copies a Node.js that rigg didn't install into rigg. The original is never changed.
+- **Projects.** Pick the folders your code is in, and the app shows which Node.js each project needs, installs what is missing in one go, and changes a project's version.
 - **Global CLIs per Node version.** Each rigg Node version keeps its own `npm -g` packages, and commands like `ng` follow the project's Node version. Install, update and remove them per version, and copy tools from another version or from npm's shared folder.
 - **Everything detected.** Node, .NET, Python, Java, Go, Rust, Bun and Deno, plus global tools by ecosystem (npm, dotnet tools, pipx, uv, cargo). The non-Node toolchains are read-only for now.
-- **Desktop app and CLI** sharing one core library: a Tauri 2 app (Home, Toolchains with a release timeline, Global tools, Doctor, Settings) and the `rigg` command.
+- **Desktop app and CLI** sharing one core library: a Tauri 2 app (Home, Toolchains with a release timeline, Global tools, Projects, Doctor, Settings) and the `rigg` command.
 
 ## Planned
 
 - **Tray icon** with the active versions and a quick switch of the global default.
-- **Project scan** that finds pin files for every toolchain and suggests what your projects need.
+- **Projects for the other toolchains**, not only Node.js.
 - **.NET SDKs.** Install and remove SDKs side by side, clean up old SDKs and runtimes, and edit `global.json`. dotnet already selects the SDK from `global.json`, so rigg leaves that choice to dotnet.
 - **Python, then Java and Go.** Rust stays with rustup; rigg shows it but doesn't replace it.
 - **Package managers** (pnpm, yarn, bun) pinned per project.

@@ -112,6 +112,50 @@ pub fn clear_default(path: &Path, tool: Tool) -> Result<bool> {
     Ok(removed)
 }
 
+/// `[projects] folders`, the folders the Projects page looks in (`docs/api/projects.md`).
+/// A missing file, table or key is an empty list; any other shape is an error.
+pub fn project_folders(path: &Path) -> Result<Vec<String>> {
+    folders_of(path, &read_table(path)?)
+}
+
+/// Replace `[projects] folders`, keeping everything else.
+pub fn set_project_folders(path: &Path, folders: &[String]) -> Result<()> {
+    let mut table = read_table(path)?;
+    folders_of(path, &table)?;
+    if let toml::Value::Table(projects) = table
+        .entry("projects")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+    {
+        let list = folders.iter().cloned().map(toml::Value::String).collect();
+        projects.insert("folders".into(), toml::Value::Array(list));
+    }
+    write_table(path, &table)
+}
+
+fn folders_of(path: &Path, table: &toml::Table) -> Result<Vec<String>> {
+    let wrong = |message: &str| Error::Config {
+        path: path.to_path_buf(),
+        message: message.to_string(),
+    };
+    let Some(projects) = table.get("projects") else {
+        return Ok(Vec::new());
+    };
+    let projects = projects
+        .as_table()
+        .ok_or_else(|| wrong("`projects` must be a table"))?;
+    let Some(folders) = projects.get("folders") else {
+        return Ok(Vec::new());
+    };
+    folders
+        .as_array()
+        .and_then(|list| {
+            list.iter()
+                .map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .ok_or_else(|| wrong("`projects.folders` must be a list of folders"))
+}
+
 /// Which file `rigg use` writes in `dir`: an existing `.nvmrc` wins (never create a second
 /// pin file next to it), otherwise `.node-version`.
 pub fn node_pin_file(dir: &Path) -> PathBuf {

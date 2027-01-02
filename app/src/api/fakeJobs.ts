@@ -181,6 +181,8 @@ export class FakeJobRunner {
   private globalDeltas = new Map<string, GlobalPackage | null>();
   scale: number;
   failure: FakeFailure | null;
+  /** Versions set on project folders by `pin-project`, by folder. */
+  readonly pins = new Map<string, string>();
 
   constructor(opts: FakeOptions = {}) {
     this.scale = opts.scale ?? 1;
@@ -334,10 +336,26 @@ export class FakeJobRunner {
       return this.setDefault(req.version);
     }
     if (req.kind === 'adopt') return this.adopt(job, req.toolchain, req.path);
+    if (req.kind === 'pin-project') return this.pin(job, req.dir, req.spec);
     if (req.kind === 'move') return this.move(job, req);
     if (req.kind === 'global-install' || req.kind === 'global-update' || req.kind === 'global-uninstall')
       return this.globalJob(job, req);
-    throw new Failed({ code: 'unsupported', message: `"${req.kind}" isn't supported yet.`, hint: null });
+    // Every kind is handled above; this answers a request the types don't know about.
+    const { kind } = req as JobRequest;
+    throw new Failed({ code: 'unsupported', message: `"${kind}" isn't supported yet.`, hint: null });
+  }
+
+  /** Like `rigg use` in a project folder: installs the version when it is missing, then writes the file. */
+  private async pin(job: Job, dir: string, spec: string): Promise<JobResult> {
+    await this.wait(job, 250);
+    const { version } = fakeResolve(spec);
+    if (version === null) {
+      throw new Failed({ code: 'invalid-spec', message: fakeResolve(spec).reason ?? 'No match.', hint: null });
+    }
+    const missing = !this.installed().some((v) => v.version === version && v.source === 'rigg');
+    if (missing) await this.install(job, spec);
+    this.pins.set(dir, spec.trim());
+    return { kind: 'pin-project', file: `${dir}\\.nvmrc`, spec: spec.trim(), installed: missing };
   }
 
   private async install(job: Job, spec: string): Promise<JobResult> {

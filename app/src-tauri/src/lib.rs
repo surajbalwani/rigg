@@ -1,17 +1,22 @@
+mod updates;
+
 use rigg_core::adopt::{self, AdoptDeps, AdoptPlan};
 use rigg_core::detect::toolchains::ToolchainId;
 use rigg_core::doctor::DoctorReport;
 use rigg_core::jobs::{self, Event, EventSink, JobError, JobQueue, JobRequest, JobSummary};
 use rigg_core::movein::{self, MoveScan};
 use rigg_core::ops::{Env, SpecPreview};
+use rigg_core::projects::{self, ProjectFolders, ProjectsReport};
 use rigg_core::sandbox::{
     self, AddDeps, Failures, Sandbox, SandboxError, SandboxKind, SandboxStatus,
 };
 use rigg_core::setup::{self, SetupError, SetupErrorCode, SetupResult, SetupStatus};
 use rigg_core::{Source, Tool, detect, paths, resolve, shims};
 use serde::Serialize;
+use std::path::Path;
 use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Serialize)]
 struct NodeInfo {
@@ -70,6 +75,74 @@ async fn check_global_updates() -> Result<detect::UpdatesReport, String> {
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
+}
+
+/// Run blocking core work off the UI thread, with errors as a plain sentence.
+async fn plain<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn projects_scan() -> Result<ProjectsReport, String> {
+    plain(|| {
+        paths::home()
+            .and_then(|home| projects::scan(&home))
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Opens the Windows folder picker and adds what was picked; `None` when cancelled.
+#[tauri::command]
+async fn projects_add_folder(
+    window: tauri::WebviewWindow,
+) -> Result<Option<ProjectFolders>, String> {
+    plain(move || {
+        let sandbox = sandbox::current().ok().map(Sandbox::root);
+        let mut dialog = window.dialog().file().set_parent(&window);
+        if let Some(root) = sandbox {
+            dialog = dialog.set_directory(root.join("user"));
+        }
+        let Some(picked) = dialog.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = picked.into_path().map_err(|e| e.to_string())?;
+        may_look_in(sandbox, &folder)?;
+        paths::home()
+            .and_then(|home| projects::add_folder(&home, &folder))
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Developer mode only works on its own folder (`docs/api/sandbox.md`), and "Change version"
+/// writes into a project.
+fn may_look_in(sandbox: Option<&Path>, folder: &Path) -> Result<(), String> {
+    let Some(root) = sandbox else { return Ok(()) };
+    let real = |p: &Path| std::fs::canonicalize(p).map_err(|e| e.to_string());
+    if real(folder)?.starts_with(real(root)?) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Developer mode only looks in {}.",
+            root.join("user").display()
+        ))
+    }
+}
+
+#[tauri::command]
+async fn projects_remove_folder(path: String) -> Result<ProjectFolders, String> {
+    plain(move || {
+        paths::home()
+            .and_then(|home| projects::remove_folder(&home, &path))
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Run blocking core work off the UI thread; a crashed worker becomes an `io` error.
@@ -393,11 +466,29 @@ pub fn run() {
         Some(_) => defer_windows(context.config_mut()),
         None => Vec::new(),
     };
+    let updating = updates::enabled(
+        cfg!(debug_assertions),
+        sandbox.is_some(),
+        updates::pubkey(context.config()),
+    );
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    // Without a key the updater plugin is left out, so nothing can be sent.
+    if updating {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .setup(move |app| {
             let sink = Arc::new(TauriSink(app.handle().clone()));
-            app.manage(Jobs(JobQueue::new(job_env()?, sink)));
+            let jobs = JobQueue::new(job_env()?, sink);
+            let queue = jobs.clone();
+            updates::setup(
+                app.handle(),
+                updating,
+                paths::home()?.join("config.toml"),
+                Box::new(move || queue.list().iter().any(|j| !j.state.is_finished())),
+            );
+            app.manage(Jobs(jobs));
             if let Some(dir) = data_dir {
                 for window in &held {
                     tauri::WebviewWindowBuilder::from_config(app.handle(), window)?
@@ -427,7 +518,16 @@ pub fn run() {
             sandbox_status,
             sandbox_add,
             sandbox_fail,
-            sandbox_reset
+            sandbox_reset,
+            projects_scan,
+            projects_add_folder,
+            projects_remove_folder,
+            updates::update_status,
+            updates::update_check,
+            updates::update_download,
+            updates::update_restart,
+            updates::update_set_auto,
+            updates::open_release_notes
         ])
         .run(context)
         .expect("error while running rigg");
@@ -436,6 +536,26 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn developer_mode_only_looks_in_its_own_folder() {
+        let t = tempfile::tempdir().unwrap();
+        let (root, outside) = (t.path().join("sandbox"), t.path().join("code"));
+        let inside = root.join("user").join("code");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        assert!(may_look_in(Some(&root), &inside).is_ok());
+        assert!(may_look_in(Some(&root), &outside).is_err());
+        assert!(
+            may_look_in(
+                Some(&root),
+                &root.join("user").join("..").join("..").join("code")
+            )
+            .is_err()
+        );
+        assert!(may_look_in(Some(&root), &root.join("gone")).is_err());
+        assert!(may_look_in(None, &outside).is_ok());
+    }
 
     #[test]
     fn jobs_get_a_machine_so_they_can_move_installs() {

@@ -215,6 +215,14 @@ export function noticeFor(v: JobView): Notice {
   const req = v.request;
   if (isGlobalRequest(req)) return globalNotice(v, req, base);
   if (req?.kind === 'move') return moveNotice(v, base);
+  if (req?.kind === 'pin-project' && v.state !== 'cancelled') {
+    if (v.state !== 'succeeded') {
+      const why = v.error?.message ?? 'The job failed.';
+      return { ...base, tone: 'error', title: "Couldn't change the version", detail: why };
+    }
+    const name = req.dir.split(/[\\/]/).filter(Boolean).at(-1) ?? req.dir;
+    return { ...base, tone: 'success', title: `${name} now uses ${NAME} ${req.spec}`, detail: null };
+  }
   const kind = req?.kind ?? 'install';
   const verb =
     kind === 'install'

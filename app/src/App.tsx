@@ -11,7 +11,7 @@ import Doctor from './pages/Doctor';
 import GlobalTools from './pages/GlobalTools';
 import Home from './pages/Home';
 import MoveWindow from './pages/move/MoveWindow';
-import PlaceholderPage from './pages/pages';
+import Projects from './pages/Projects';
 import Settings from './pages/Settings';
 import Toolchains from './pages/Toolchains';
 import NoticeTray from './components/NoticeTray';
@@ -20,6 +20,7 @@ import { MoveProvider, isSkipped, useMove } from './state/move';
 import { SandboxProvider } from './state/sandbox';
 import { OpenSettingsContext, SetupProvider } from './state/setup';
 import { ToolchainsProvider, useToolchains } from './state/toolchains';
+import { UpdatesProvider } from './state/updates';
 
 const WIDE: PageId[] = ['tools', 'home', 'toolchains'];
 
@@ -139,7 +140,7 @@ function Shell() {
                 ) : page === 'settings' ? (
                   <Settings onMove={openWindow} />
                 ) : (
-                  <PlaceholderPage id={page} />
+                  <Projects />
                 )}
               </motion.div>
             </AnimatePresence>
@@ -158,7 +159,9 @@ export default function App() {
           <JobsProvider>
             <MoveProvider>
               <SandboxProvider>
-                <Shell />
+                <UpdatesProvider>
+                  <Shell />
+                </UpdatesProvider>
               </SandboxProvider>
             </MoveProvider>
             <NoticeTray />

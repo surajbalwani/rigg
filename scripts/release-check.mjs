@@ -1,5 +1,6 @@
 // Checks a release before it is built, and prints its notes from CHANGELOG.md:
-//   node scripts/release-check.mjs v0.1.0   the tag has to be the version in the root Cargo.toml
+//   node scripts/release-check.mjs v0.1.0   the tag has to be the version in the root Cargo.toml,
+//                                           and the update key has to be there
 //   node scripts/release-check.mjs          a rehearsal, without a tag
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,6 +26,14 @@ export function checkTag(tag, version) {
   }
 }
 
+/** A released app takes updates only when it was built with the key to check them. */
+export function checkPubkey(tauriConf) {
+  const pubkey = JSON.parse(tauriConf).plugins?.updater?.pubkey;
+  if (typeof pubkey !== 'string' || !pubkey.trim()) {
+    throw new Error('plugins.updater.pubkey in app/src-tauri/tauri.conf.json is empty: this release could never update.');
+  }
+}
+
 /** What `## <version>` says in the changelog, up to the next version. */
 export function notesFor(changelog, version) {
   const all = lines(changelog);
@@ -42,7 +51,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tag = process.argv[2];
   try {
     const version = workspaceVersion(read('Cargo.toml'));
-    if (tag !== undefined) checkTag(tag, version);
+    if (tag !== undefined) {
+      checkTag(tag, version);
+      checkPubkey(read('app/src-tauri/tauri.conf.json'));
+    }
     process.stdout.write(notesFor(read('CHANGELOG.md'), version));
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

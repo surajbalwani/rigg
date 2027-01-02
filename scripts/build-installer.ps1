@@ -23,6 +23,9 @@ try {
   }
   # Not `npm --prefix`: it leaks npm_config_prefix into the build.
   Push-Location app
-  try { npx tauri build --config src-tauri/tauri.bundle.conf.json } finally { Pop-Location }
+  $configs = @('--config', 'src-tauri/tauri.bundle.conf.json')
+  # With the signing key (releases only) the installer also gets its .sig for updates.
+  if ($env:TAURI_SIGNING_PRIVATE_KEY) { $configs += '--config', 'src-tauri/tauri.updater.conf.json' }
+  try { npx tauri build @configs } finally { Pop-Location }
   Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object FullName, Length
 } finally { Pop-Location }

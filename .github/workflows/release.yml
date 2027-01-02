@@ -69,12 +69,22 @@ jobs:
         run: npm ci
 
       - name: Build the installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: ./scripts/build-installer.ps1
+
+      # Nothing to write when the installer was built without the key (a rehearsal).
+      - name: latest.json for updates
+        run: node scripts/update-manifest.mjs target/release/bundle/nsis
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
-          path: target/release/bundle/nsis/*-setup.exe
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/*-setup.exe.sig
+            target/release/bundle/nsis/latest.json
           if-no-files-found: error
 
   try:
@@ -118,5 +128,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          test -f installer/latest.json || { echo "No update files: are the signing secrets set?"; exit 1; }
           (cd installer && sha256sum -- *-setup.exe > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" installer/* --draft --prerelease --verify-tag --title "rigg ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" installer/* --draft --verify-tag --title "rigg ${GITHUB_REF_NAME#v}" --notes-file notes.md
