@@ -2,15 +2,17 @@
 
 One app for every dev toolchain on Windows.
 
-rigg manages the language runtimes, package managers, and global CLIs on your machine from a single desktop app and a single command line tool. Pick a Node.js version per project without admin rights, keep your global CLIs from vanishing when you switch versions, clean up old .NET SDKs, and find out why `node` on your PATH is not the one you think it is.
+rigg manages the language runtimes, package managers, and global CLIs on your machine from a single desktop app and a single command line tool. Pick a Node.js version per project without admin rights, keep your global CLIs from vanishing when you switch versions, see every other toolchain you have, and find out why `node` on your PATH is not the one you think it is.
 
 ## Status
 
-rigg is **pre-alpha**. Nothing is released yet, and the APIs and on-disk formats will change. Node.js is the first toolchain rigg fully manages; the others are detected and shown read-only for now. See [docs/SPEC.md](docs/SPEC.md) for the design and [docs/plans/roadmap-next.md](docs/plans/roadmap-next.md) for what comes next.
+rigg is an early **preview**: commands, settings and on-disk formats can still change. Node.js is the first toolchain rigg fully manages; the others are detected and shown read-only for now. See [docs/SPEC.md](docs/SPEC.md) for the design and [docs/plans/roadmap-next.md](docs/plans/roadmap-next.md) for what comes next.
 
 ## Using rigg
 
-There is nothing to download yet: these commands arrive with the first release. To try rigg before that, [run it from source](CONTRIBUTING.md#running-rigg-from-source).
+Download the installer from [Releases](https://github.com/surajbalwani/rigg/releases). It puts in the app and the `rigg` command, and needs no admin rights. If there is no release yet, [run rigg from source](CONTRIBUTING.md#running-rigg-from-source).
+
+The installer is not signed yet, so Windows may warn about an unknown publisher. Each release has a `SHA256SUMS.txt`; `Get-FileHash` shows whether your download matches it.
 
 ```powershell
 rigg install 24          # install Node.js 24
@@ -29,7 +31,7 @@ The desktop app does the same with buttons. rigg keeps everything in `%LOCALAPPD
 - **Reads the files other tools use.** `.nvmrc`, `.node-version`, `.tool-versions` and `package.json` (`engines`, `devEngines`, `volta`), so teams mixing nvm, fnm, Volta and mise stay in sync. Resolution order: the `RIGG_<TOOL>_VERSION` environment variable, then the nearest project file walking up from the current folder, then the global default.
 - **Safe installs.** Parallel, resumable downloads, SHASUMS256 and GPG signature checks, mirror support and native win-arm64.
 - **Setup and undo.** Adds rigg's folder to your PATH from Settings or with `rigg setup` (`--dry-run` shows the change first), and can undo it.
-- **Move into rigg.** If you already have Node.js (the Node installer, nvm-windows, fnm, Volta, Scoop), the app can bring your versions and global tools into rigg and remove the old ones, or start fresh. Where it can't remove something, it says how.
+- **Move into rigg.** If you already have Node.js (the Node installer, nvm-windows, fnm, Volta, Scoop, Chocolatey), the app can bring your versions and global tools into rigg and remove the old ones, or start fresh. Where it can't remove something, it says how.
 - **Doctor.** Finds PATH conflicts, such as an installer Node in `C:\Program Files\nodejs` that runs before rigg, and says how to fix each one.
 - **Adopt.** Copies a Node.js that rigg didn't install into rigg. The original is never changed.
 - **Global CLIs per Node version.** Each rigg Node version keeps its own `npm -g` packages, and commands like `ng` follow the project's Node version. Install, update and remove them per version, and copy tools from another version or from npm's shared folder.
@@ -47,18 +49,18 @@ The desktop app does the same with buttons. rigg keeps everything in `%LOCALAPPD
 
 ## How it compares
 
-| | rigg | nvm-windows | fnm | Volta | mise |
+| | rigg | nvm-windows 2 | fnm | Volta | mise |
 |---|---|---|---|---|---|
-| Needs admin rights | No | Yes | No | No | No |
-| Per-project versions | Yes | No (one global version) | Yes | Yes | Yes |
-| Works outside a hooked shell | Yes | Yes | No (shell hook) | Yes | Optional |
-| Desktop GUI | Yes | No | No | No | No |
-| Global CLIs tracked per Node version | Yes | No | No | Partly (own install model) | No |
+| Needs admin rights | No | No | No | No | No |
+| Per-project versions | Yes | Yes | Yes | Yes | Yes |
+| Works without a shell hook | Yes | Yes | No | Yes | Yes, with shims |
+| Desktop app | Yes | No | No | No | No |
+| Global tools per Node version | Install, update, remove and copy | A default set for new versions | No | Own install model | A default set, or its own npm tools |
 | Beyond Node (.NET, Python, ...) | Detected now, managed later | No | No | No | Yes |
-| Windows first | Yes | Yes | Cross-platform | Windows supported | CLI-oriented, Windows support is secondary |
-| Maintained | In development | Yes | Yes | Unmaintained | Yes |
+| Platforms | Windows | Windows | Cross-platform | Cross-platform | Cross-platform |
+| Maintained | Yes | Yes | Yes | No | Yes |
 
-This table reflects the goals of rigg, several of which are not built yet.
+Checked in January 2027. If something is out of date, please open an issue.
 
 ## Contributing
 
