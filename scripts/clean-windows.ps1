@@ -10,7 +10,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)]
-  [ValidateSet('installer', 'node', 'node-fresh', 'nvm1', 'nvm2', 'volta', 'fnm', 'scoop')]
+  [ValidateSet('installer', 'node', 'node-fresh', 'nvm1', 'nvm2', 'nvm2-root', 'nvm2-link', 'volta', 'fnm', 'scoop', 'choco')]
   [string]$Case
 )
 $ErrorActionPreference = 'Stop'
@@ -368,6 +368,23 @@ function Test-Installer {
   Check 'PATH is untouched' (& $same) (Get-UserPath).Text
   Invoke-Uninstall
   Check 'nothing is left' (-not (Test-Path $data) -and -not (Test-Path $app))
+
+  Title 'Another folder, picked with Browse'
+  $place = Join-Path $work 'my programs'
+  New-Item -ItemType Directory -Force $place | Out-Null
+  $p = Start-Process $setup "/D=$place" -PassThru
+  $ok = Push-Control 'rigg Setup' 'Browse...'
+  $ok = $ok -and (Push-Control 'Browse For Folder' 'OK')
+  Check 'a folder can be picked' ($ok -and (Wait-Until { [Windows]::Find('Browse For Folder') -eq [IntPtr]::Zero } 20))
+  $ok = (Push-Control 'rigg Setup' 'Install') -and (Push-Control 'rigg Setup' 'Open rigg now' 180)
+  Check 'it installs' ($ok -and (Push-Control 'rigg Setup' 'Finish') -and $p.WaitForExit(30000))
+  Check 'the app is in a folder of its own there' (Test-Path "$place\rigg\rigg-app.exe")
+  Check 'and nowhere else' (-not (Test-Path $app) -and -not (Test-Path "$place\rigg-app.exe"))
+  Check 'rigg works in a new terminal' ((Invoke-NewTerminal 'rigg --version').Out -eq "rigg $version")
+  $app = "$place\rigg"
+  Invoke-Uninstall
+  Check 'PATH is exactly as before rigg' (& $same) (Get-UserPath).Text
+  Check 'the folder that was picked stays' (Wait-Until { (Test-Path $place) -and -not (Test-Path $app) } 20)
 }
 
 # ---------------------------------------------------------------------------------- move
@@ -399,15 +416,32 @@ function Install-Manager {
       Get-Product '*nvm*' | Format-List DisplayName, DisplayVersion, UninstallString, InstallLocation, PSPath | Out-String | Write-Host
       $vars = Get-NewTerminalVariables
       Write-Host "  NVM_HOME=$($vars['NVM_HOME']) NVM_SYMLINK=$($vars['NVM_SYMLINK'])"
+      $script:nvmVersions = $vars['NVM_HOME']
+      if ($Case -eq 'nvm2-root') {
+        $script:nvmVersions = "$env:SystemDrive\dev tools\nvm\installs"
+        New-Item -ItemType Directory -Force $script:nvmVersions | Out-Null
+        Install-Tool "nvm cfg set `"root=$script:nvmVersions`""
+      }
+      if ($Case -eq 'nvm2-link') { Install-Tool 'nvm cfg set mode=link' }
       Install-Tool "nvm install $older"
       Install-Tool "nvm install $newer"
       Install-Tool "nvm use $newer"
       Install-Tool 'npm install -g cowsay'
       $script:nvmFolder = $vars['NVM_HOME']
       Show-Folder $script:nvmFolder
+      if ($Case -eq 'nvm2-root') {
+        Show-Folder $script:nvmVersions
+        if (-not (Test-Path "$script:nvmVersions\v$newer\node.exe")) { throw 'nvm did not use the other folder' }
+      }
       reg query 'HKCU\Software\Author Software' /s 2>$null | ForEach-Object { Write-Host "    $_" }
       foreach ($v in $older, $newer) { Get-ChildItem $script:nvmFolder -Recurse -Depth 4 -Filter cowsay -Directory | ForEach-Object { Write-Host "    tool: $($_.FullName)" } }
-      return @{ Versions = @($older, $newer); Gone = { -not (Get-Product '*NVM for Windows*') -and -not (Test-Path $script:nvmFolder) } }
+      return @{ Versions = @($older, $newer); Gone = { -not (Get-Product '*NVM for Windows*') -and -not (Test-Path $script:nvmFolder) -and -not (Get-ChildItem $script:nvmVersions -Recurse -Filter node.exe -ErrorAction SilentlyContinue) } }
+    }
+    '^choco$' {
+      Install-Tool "choco install nodejs --version=$newer --yes --no-progress"
+      Install-Tool 'npm install -g cowsay'
+      $null = Invoke-NewTerminal 'choco list'
+      return @{ Versions = @($newer); Gone = { $null = Invoke-NewTerminal 'choco list'; -not (Get-Product 'Node.js*') -and -not (Test-Path "$env:ProgramFiles\nodejs") } }
     }
     '^volta$' {
       Install-Msi (Get-Download 'https://github.com/volta-cli/volta/releases/download/v2.0.2/volta-2.0.2-windows-x86_64.msi' 'volta.msi')
