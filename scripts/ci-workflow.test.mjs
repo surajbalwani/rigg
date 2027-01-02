@@ -111,15 +111,17 @@ const usesLine = (text, action) => text.split('\n').find((l) => l.includes(`uses
 
 // ---- 1-5: hardening (every file in .github/workflows/) -----------------------------------
 
-test('the workflow files are ci.yml, audit.yml and clean-windows.yml', () => {
-  assert.deepEqual(WORKFLOW_FILES, ['audit.yml', 'ci.yml', 'clean-windows.yml']);
+test('the workflow files are ci.yml, audit.yml, clean-windows.yml and release.yml', () => {
+  assert.deepEqual(WORKFLOW_FILES, ['audit.yml', 'ci.yml', 'clean-windows.yml', 'release.yml']);
 });
 
-test('workflow permissions are read-only at the top and no job widens them', () => {
+test('workflow permissions are read-only at the top and only the release draft widens them', () => {
   for (const [file, text] of Object.entries(WORKFLOWS)) {
     assert.match(text, /^permissions:\n {2}contents: read\n/m, `${file}: top-level permissions`);
-    assert.doesNotMatch(text, /:\s*write\b/, `${file}: no permission is ever "write"`);
+    assert.doesNotMatch(text.slice(0, text.indexOf('\njobs:')), /:\s*write\b/, `${file}: nothing is "write" for every job`);
     for (const job of Object.values(parseJobs(text, file))) {
+      if (file === 'release.yml' && job.id === 'draft') continue; // its own test is below
+      assert.doesNotMatch(job.body, /:\s*write\b/, `${file}: no permission is ever "write"`);
       assert.doesNotMatch(job.body, /^ {4}permissions:/m, `${file}: job ${job.id} must not set its own permissions`);
     }
   }
@@ -463,6 +465,53 @@ test('the scripts that change the machine refuse to run anywhere but on a GitHub
   const guard = script.indexOf("$env:RUNNER_ENVIRONMENT -ne 'github-hosted'");
   assert.ok(guard > 0 && guard < script.indexOf('function '), 'the check comes before everything else');
   assert.match(read('crates', 'rigg-core', 'tests', 'clean_windows.rs'), /RUNNER_ENVIRONMENT/);
+});
+
+// ---- 12c: releases (.github/workflows/release.yml) ---------------------------------------
+
+const release = () => {
+  const text = WORKFLOWS['release.yml'];
+  return { text, jobs: parseJobs(text, 'release.yml') };
+};
+
+test('release.yml runs for version tags, and by hand as a rehearsal', () => {
+  const { text } = release();
+  assert.match(text, /^on:\n {2}workflow_dispatch:\n {2}push:\n {4}tags: \["v\*"\]\n/m);
+  assert.match(text, /^ {2}cancel-in-progress: false$/m);
+});
+
+test('release.yml checks, builds, tries the installer, and only then drafts', () => {
+  const { jobs: r } = release();
+  assert.deepEqual(Object.keys(r), ['check', 'build', 'try', 'draft']);
+  const needs = (id) => r[id].body.match(/^ {4}needs: (.+)$/m)?.[1];
+  assert.equal(needs('build'), 'check');
+  assert.equal(needs('try'), 'build');
+  assert.equal(needs('draft'), '[check, build, try]');
+  const run = (id) => r[id].steps.flatMap((s) => s.run).join('\n');
+  assert.match(run('check'), /node scripts\/release-check\.mjs/);
+  assert.match(run('check'), /git merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/);
+  assert.match(run('build'), /build-installer\.ps1/);
+  assert.match(run('try'), /clean-windows\.ps1 -Case installer/);
+  assert.doesNotMatch(run('try'), /build-installer/, 'it tries the file that is released, not another build of it');
+});
+
+test('a release is only ever a draft, only for a tag, and only that job can write', () => {
+  const { jobs: r } = release();
+  assert.match(r.draft.body, /^ {4}if: github\.event_name == 'push'$/m);
+  assert.match(r.draft.body, /^ {4}permissions:\n {6}contents: write\b.*\n(?! {6}\S)/m);
+  const create = r.draft.steps.flatMap((s) => s.run).join(' ');
+  assert.match(create, /gh release create .*--draft\b/);
+  assert.match(create, /--verify-tag\b/);
+  assert.doesNotMatch(create, /--draft=false|gh release edit/);
+  assert.ok(!r.draft.steps.some((s) => s.uses?.startsWith('actions/checkout@')), 'no repository code runs there');
+});
+
+test('release.yml builds without caches, which other runs could have written to', () => {
+  const { text, jobs: r } = release();
+  assert.doesNotMatch(text, /rust-cache|^\s+cache:/m);
+  for (const s of Object.values(r).flatMap((j) => j.steps)) {
+    if (s.uses?.startsWith('actions/setup-node@')) assert.match(s.text, /package-manager-cache: false/);
+  }
 });
 
 // ---- 13: optional git hook (lefthook) -----------------------------------------------------
